@@ -204,7 +204,7 @@ table.prev img{width:96px;height:auto;display:block;background:#fff}
 
 <div class="topbar">
   <span class="badge"><span class="badge-dot" id="badgeDot"></span><span id="badgeText">離線版 · Offline</span></span>
-  <a class="btn-offline-dl" id="offlineDl" href="index.html" download="Quarterly_Sample_Master_List_ver_1_0_10.html"></a>
+  <a class="btn-offline-dl" id="offlineDl" href="index.html" download="Quarterly_Sample_Master_List_ver_1_0_11.html"></a>
 </div>
 
 <div class="wrap">
@@ -294,13 +294,13 @@ table.prev img{width:96px;height:auto;display:block;background:#fff}
 </div>
 
 <div class="version-badge">
-  <div class="version-badge-line">Version&nbsp; 1.0.10&nbsp;&nbsp; (2026.08.18)</div>
+  <div class="version-badge-line">Version&nbsp; 1.0.11&nbsp;&nbsp; (2026.08.19)</div>
   <div class="version-badge-company">CHANTY Industrial Co., Ltd.</div>
 </div>
 
 <script>
 /* =========================================================================
-   季度開發樣品總表自動填表  build 1.0.10 (2026.08.18)
+   季度開發樣品總表自動填表  build 1.0.11 (2026.08.19)
    規格：樣品總表自動填表_規格書.md／維護說明：CLAUDE.md
    ========================================================================= */
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -883,6 +883,36 @@ function cellXml(ref,val){
   if(val===''||val==null)return '<c r="'+ref+'" s="11"/>';
   return '<c r="'+ref+'" s="11" t="inlineStr"><is><t xml:space="preserve">'+xmlEsc(val)+'</t></is></c>';
 }
+// 共同欄位（A/B/E/F/G/H 整組共用、C 同一份 PDF 的配色列、I 材質相同的連續列）目前是「值只填在
+// 這段的第一列、其餘留白」，這裡把同一段的留白列改成真的合併儲存格＋垂直置中，讓框線消失、
+// 視覺上明確是同一物件（跟人工參考表單 _B 版比對確認過的合併範圍）。J 顏色每列都不一樣，
+// 不合併——這條界線是業務確認過的，合併會讓使用者誤以為顏色相同。
+// A/B/E/F/G/H 六欄直接照 groupIdx 分段（不是照儲存格留不留白判斷）：E 鞋圖欄本來就沒有
+// 文字值（圖片是浮動錨定，不是儲存格內容），r['E'] 永遠是 undefined，留白判斷法對它完全
+// 沒作用——這條路是踩過一次才發現的，E 一開始漏加進合併欄位、也不能沿用 C/I 那套邏輯。
+const MERGE_GROUP_COLS=['A','B','E','F','G','H'];
+const MERGE_RUN_COLS=['C','I'];
+function computeMerges(rows){
+  const merges=[];
+  let gStart=0;
+  for(let i=1;i<=rows.length;i++){
+    if(i===rows.length||rows[i].groupIdx!==rows[gStart].groupIdx){
+      if(i-1>gStart)MERGE_GROUP_COLS.forEach(col=>merges.push({col:col,i0:gStart,i1:i-1}));
+      gStart=i;
+    }
+  }
+  MERGE_RUN_COLS.forEach(col=>{
+    let runStart=null;
+    rows.forEach((r,i)=>{
+      if(r[col]!==''){
+        if(runStart!==null&&i-1>runStart)merges.push({col:col,i0:runStart,i1:i-1});
+        runStart=i;
+      }
+    });
+    if(runStart!==null&&rows.length-1>runStart)merges.push({col:col,i0:runStart,i1:rows.length-1});
+  });
+  return merges;
+}
 function injectRows(sheetXml,rows){
   const firstRow=4;
   const lastData=firstRow+rows.length-1;
@@ -909,6 +939,15 @@ function injectRows(sheetXml,rows){
   let xml=sheetXml.slice(0,start)+out+sheetXml.slice(end);
   xml=xml.replace(/<dimension ref="A1:[A-Z]+\d+"\/>/,'<dimension ref="A1:Z'+totalRow+'"/>');
   xml=xml.replace(/<rowBreaks[\s\S]*?<\/rowBreaks>/,'');   // 手動分頁點是綁舊列數的，列數一變就會落在奇怪的地方
+
+  const merges=computeMerges(rows);
+  if(merges.length){
+    const newRefs=merges.map(m=>'<mergeCell ref="'+m.col+(firstRow+m.i0)+':'+m.col+(firstRow+m.i1)+'"/>').join('');
+    const mc=xml.match(/<mergeCells count="(\d+)">([\s\S]*?)<\/mergeCells>/);
+    if(!mc)throw new Error('模板的 sheet1.xml 找不到 <mergeCells>，無法注入合併儲存格');
+    const newCount=parseInt(mc[1],10)+merges.length;
+    xml=xml.replace(mc[0],'<mergeCells count="'+newCount+'">'+mc[2]+newRefs+'</mergeCells>');
+  }
   return {xml:xml,lastRow:totalRow};
 }
 function injectDrawings(images){
