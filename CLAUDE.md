@@ -263,16 +263,17 @@ handlePdfFiles()  讀檔
   這是已定案的取捨（主要用線上版），如果之後需要真正的離線能力，要把兩個庫 base64 內嵌，
   單檔會膨脹到約 1.5~2MB
 - **沒有自動化測試**：完全依賴第 5 節的人工比對
-- **這個專案還沒 `git init`，沒有版本控制安全網**：`1.0.10` 開發時因為版號誤判（`rm` 掉重新命名後
-  唯一僅存的檔案）差點整份工具遺失。當下靠一個還開著、還沒重新整理的瀏覽器分頁，用
-  `document.documentElement.outerHTML` 把記憶體裡的 DOM 撈出來、`POST` 回 `verify_local_server.ps1`
-  的 `/__save/` 端點寫回硬碟才救回來——**這個方法能成立純粹是運氣好剛好有分頁還開著，
-  不能當成正常的救援手段依賴**。撈回來的檔案裡混了 runtime 才會有的狀態（對照表清單已經
-  展開的 55 筆 `dict-row`、icon 容器裡已經塞好的 SVG、線上/離線徽章文字、`offlineDl` 的
-  `style="display:inline-flex"` 內嵌樣式），事後要靠比對「JS 綁定區塊會在載入時把哪些空容器
-  填什麼」把這些烘進去的執行期狀態一一清掉、還原成乾淨的原始碼骨架，清理腳本見
-  `樣品總表自動填表_規格書.md` 同批工作紀錄。**這個專案應該儘快補 `git init`＋第一個 commit**
-  （見第 9 節），在那之前，任何 `rm`／改檔名操作前都要先確認「是不是唯一一份」
+- **`git init` 之前發生過一次差點遺失整份工具的事故（已補救、已建立版本控制安全網）**：
+  `1.0.10` 開發時因為版號誤判（`rm` 掉重新命名後唯一僅存的檔案）差點整份工具遺失。當下靠
+  一個還開著、還沒重新整理的瀏覽器分頁，用 `document.documentElement.outerHTML` 把記憶體裡
+  的 DOM 撈出來、`POST` 回 `verify_local_server.ps1` 的 `/__save/` 端點寫回硬碟才救回來——
+  **這個方法能成立純粹是運氣好剛好有分頁還開著，不能當成正常的救援手段依賴**。撈回來的
+  檔案裡混了 runtime 才會有的狀態（對照表清單已經展開的 55 筆 `dict-row`、icon 容器裡已經
+  塞好的 SVG、線上/離線徽章文字、`offlineDl` 的 `style="display:inline-flex"` 內嵌樣式），
+  事後要靠比對「JS 綁定區塊會在載入時把哪些空容器填什麼」把這些烘進去的執行期狀態一一清掉、
+  還原成乾淨的原始碼骨架。**事後已於同一天（2026-08-18）補上 `git init`＋首個 commit＋push**
+  （見第 9 節），這個事故是促成補 git 的直接原因。但在 `git init` 之前的救援過程本身沒有
+  任何安全網，之後任何專案要是還沒 `git init`，`rm`／改檔名操作前都要先確認「是不是唯一一份」
 
 ---
 
@@ -312,13 +313,16 @@ handlePdfFiles()  讀檔
 
 ## 9. 備份與部署
 
-尚未建立。上線時照 `personal_engineering_standards.md`：
+Vercel 部署尚未建立。GitHub 備份已完成：
 
 - **GitHub（備份）**：https://github.com/lantispony/Quarterly_Sample_Development_Master_List
-  （Private repo）。只推工具本身與文件（`.html`／`index.html`／`VERSION`／`CLAUDE.md`／
+  （Private repo）。**`2026-08-18` 已 `git init`＋首個 commit（`9b53097`）＋push 到 `master`**，
+  只推工具本身與文件（`.html`／`index.html`／`VERSION`／`CLAUDE.md`／
   規格書／`對照表_v1_預設值.json`／`verify_local_server.ps1`）；
   `匯入用BOM表資料/`、`參考用完成表單/`、`輸出用空白表單/`、`*.rar` 含真實客戶資料，
-  要在 `.gitignore` 排除。**尚未 push（repo 已建立，本機還沒 git init）**
+  已在 `.gitignore` 排除。**這台機器的 git identity 是本地（repo-only）設定的
+  `lantispony`／`lantispony@gmail.com`，不是全域設定**——換一台機器或換 repo 要重設。
+  之後每次改版照第 7 節升版號後，記得額外 commit＋push，不要讓本地又變回沒有安全網的狀態
 - **Vercel**：根目錄 `index.html` 直接放跟離線版逐位元組相同的完整內容，不需要 `vercel.json`
 - **入口頁**：上線拿到網址後，再回 `chanty-tools-portal` 加連結（國家/部門歸屬不確定就先問，
   不要自己猜）
