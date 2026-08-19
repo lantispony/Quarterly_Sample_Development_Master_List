@@ -1,0 +1,1383 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>每季開發銷樣樣品總表</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+:root{
+  --c-primary:#111111; --c-primary-hover:#333333; --c-primary-light:#e9e5df;
+  --c-primary-lighter:#f7f6f4; --c-primary-border:#a89f94; --c-primary-rgb:17,17,17;
+  --c-success:#16a34a; --c-success-bg:#dcfce7;
+  --c-warning:#d97706; --c-warning-bg:#fef3c7;
+  --c-danger:#dc2626;  --c-danger-bg:#fee2e2;
+  --c-info:#2563eb;    --c-info-bg:#dbeafe;
+
+  --c-bg-page:#f7f6f4; --c-bg-card:#ffffff;
+  --c-border:#e4e0d8; --c-border-light:#ede9e2;
+  --c-surface-muted:#f1efea; --c-surface-readonly:#f8f7f4;
+  --c-text-on-primary:#ffffff;
+  --c-text-primary:#111111; --c-text-secondary:#333333;
+  --c-text-muted:#666666; --c-text-placeholder:#a89f94;
+  --c-text-tag-neutral:#4a463f; --c-text-subtle:#7d7669;
+
+  --font-base:"Noto Sans TC","Inter","Microsoft JhengHei","微软雅黑",-apple-system,sans-serif;
+
+  --radius-sm:6px; --radius-md:8px; --radius-lg:10px; --radius-xl:14px; --radius-full:9999px;
+
+  --shadow-card:0 1px 4px rgba(var(--c-primary-rgb),.05),0 1px 2px rgba(0,0,0,.04);
+  --shadow-modal:0 8px 40px rgba(0,0,0,.14);
+  --shadow-focus-ring:0 0 0 3px rgba(var(--c-primary-rgb),.1);
+
+  --sp-1:2px; --sp-2:4px; --sp-3:6px; --sp-4:8px;
+  --sp-5:12px; --sp-6:16px; --sp-7:20px; --sp-8:24px;
+  --sp-xs:var(--sp-2); --sp-sm:var(--sp-5); --sp-md:var(--sp-6);
+  --sp-lg:var(--sp-7); --sp-xl:var(--sp-8);
+
+  --fs-xs:11px; --fs-sm:12px; --fs-base:13px; --fs-md:14px; --fs-lg:15px;
+  --fw-medium:500; --fw-semibold:600; --fw-bold:700; --fw-black:800;
+
+  --duration-base:150ms;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--c-bg-page);color:var(--c-text-primary);font-family:var(--font-base);font-size:var(--fs-base);line-height:1.6}
+button{font-family:inherit}
+
+/* ---- header bar：只放全域、跟「這是哪個工具」無關的東西 ---- */
+.topbar{display:flex;align-items:center;justify-content:flex-end;gap:var(--sp-5);
+  padding:12px 24px;background:var(--c-bg-card);border-bottom:1px solid var(--c-border)}
+.badge{display:inline-flex;align-items:center;gap:var(--sp-3);padding:4px 12px 4px 4px;
+  background:var(--c-primary-lighter);border:1px solid var(--c-border);border-radius:var(--radius-full);
+  font-size:12px;font-weight:600;color:var(--c-text-tag-neutral)}
+.badge-dot{width:22px;height:22px;border-radius:var(--radius-full);background:var(--c-primary-light);
+  display:inline-flex;align-items:center;justify-content:center;color:var(--c-primary)}
+.badge-dot svg{width:13px;height:13px}
+.btn-offline-dl{display:none;align-items:center;gap:6px;height:32px;padding:0 14px;
+  background:var(--c-bg-card);border:1px solid var(--c-border);border-radius:var(--radius-full);
+  font-size:12px;font-weight:600;color:var(--c-text-secondary);text-decoration:none}
+.btn-offline-dl svg{width:14px;height:14px}
+.btn-offline-dl:hover{border-color:var(--c-primary-border)}
+
+/* ---- 內容區 ---- */
+.wrap{max-width:1180px;margin:0 auto;padding:var(--sp-8) var(--sp-8) 64px}
+.page-title-block{padding-bottom:var(--sp-6);margin-bottom:var(--sp-7);border-bottom:1px solid var(--c-border)}
+.page-title-block h1{margin:0 0 var(--sp-2);font-size:22px;font-weight:var(--fw-bold);letter-spacing:.01em}
+.page-title-block p{margin:0;color:var(--c-text-muted);font-size:var(--fs-base)}
+.card{background:var(--c-bg-card);border:1px solid var(--c-border);border-radius:var(--radius-xl);
+  box-shadow:var(--shadow-card);padding:var(--sp-7);margin-bottom:var(--sp-7)}
+.card-head{display:flex;align-items:center;gap:var(--sp-4);margin-bottom:var(--sp-6)}
+.card-head h2{margin:0;font-size:var(--fs-lg);font-weight:var(--fw-semibold)}
+.card-head .sub{margin-left:auto;color:var(--c-text-subtle);font-size:var(--fs-sm)}
+/* 佇列狀態放在上傳框下方、靠左；清單筆數放在清單下方、靠右 */
+.queue-sub{margin-top:var(--sp-3);color:var(--c-text-subtle);font-size:var(--fs-sm);text-align:left}
+.dict-sub{margin-top:var(--sp-3);color:var(--c-text-subtle);font-size:var(--fs-sm);text-align:right}
+
+/* 三張卡片同高同寬、垂直對齊：card 內用 flex-column，讓可伸縮的內容區（drop / dict-box）
+   撐滿剩餘高度，按鈕列自然貼齊卡片底部，三張卡片視覺上齊平，不會一高一矮。 */
+.cards-row{display:flex;gap:var(--sp-7);align-items:stretch;flex-wrap:wrap}
+.cards-row>.card{flex:1 1 280px;min-width:0;display:flex;flex-direction:column}
+
+/* 拖拉區規格照 D:\AI\cost-aggregate-offline 的 #agg-drop-zone 逐項校準
+   （border/radius/background/padding 都是那邊的原始數值，不是套用我們自己的 token） */
+/* 不要 flex:1 撐滿卡片——上傳區的高度就是它自己內容決定的自然高度，
+   跟 cost-aggregate-offline 的 #agg-drop-zone 一樣，不是滿版鋪滿整張卡片 */
+.drop{display:flex;flex-direction:column;align-items:center;
+  border:2px dashed var(--c-primary-border);border-radius:12px;background:var(--c-bg-page);
+  padding:36px 20px;text-align:center;cursor:pointer;transition:background var(--duration-base)}
+.drop:hover,.drop.over{background:var(--c-primary-light)}
+#dropIcon{margin-bottom:8px;color:var(--c-text-muted)}
+.drop svg{width:28px;height:28px;color:var(--c-text-muted)}
+.drop-title{margin:0 0 4px;color:var(--c-text-primary);font-size:var(--fs-md);font-weight:var(--fw-bold)}
+.drop-sub{margin:0 0 14px;color:var(--c-text-muted);font-size:var(--fs-sm)}
+.drop-choose-btn{display:inline-flex;align-items:center;height:32px;padding:0 16px;border-radius:7px;
+  background:var(--c-primary);color:var(--c-text-on-primary);font-size:var(--fs-sm);font-weight:var(--fw-bold)}
+.drop-caption{margin:var(--sp-3) 0 0;color:var(--c-text-placeholder);font-size:var(--fs-xs)}
+
+/* PDF 佇列的操作鈕橫跨整排卡片寬度、貼齊左右兩端（照 cost-aggregate-offline 的做法：
+   清空/開始按鈕不塞在單一卡片裡面，是整排卡片下方共用的一條，卡片1才能跟材質/顏色卡
+   一樣是自成一體、高度單純由自己內容決定的卡片，三張卡片才會等高） */
+.card1-actions{margin-top:var(--sp-7)}
+.card1-actions .btn{justify-content:center}
+
+.queue{margin-top:var(--sp-6);border:1px solid var(--c-border-light);border-radius:var(--radius-md);
+  max-height:200px;overflow:auto}
+.queue-row{display:flex;align-items:center;gap:var(--sp-4);padding:var(--sp-3) var(--sp-5);
+  border-bottom:1px solid var(--c-border-light);font-size:var(--fs-sm)}
+.queue-row:last-child{border-bottom:none}
+.queue-row .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.queue-row .sz{color:var(--c-text-placeholder)}
+
+.btnrow{display:flex;align-items:center;gap:var(--sp-5);margin-top:var(--sp-6);flex-wrap:wrap}
+.btnrow-split{justify-content:space-between}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 18px;
+  border-radius:var(--radius-md);border:1px solid var(--c-primary);background:var(--c-primary);
+  color:var(--c-text-on-primary);font-size:var(--fs-base);font-weight:var(--fw-semibold);
+  line-height:1;cursor:pointer}
+.btn:hover{background:var(--c-primary-hover)}
+.btn[disabled]{opacity:.55;cursor:not-allowed}
+.btn-ghost[disabled]{opacity:.4}
+.btn svg{width:15px;height:15px;display:block;flex:none}
+.btn>span{display:inline-flex;align-items:center}
+.btn-ghost{background:var(--c-bg-card);color:var(--c-text-secondary);border-color:var(--c-border)}
+.btn-ghost:hover{background:var(--c-surface-muted);border-color:var(--c-primary-border)}
+.btn-sm{height:28px;padding:0 10px;font-size:var(--fs-sm)}
+.chk{display:inline-flex;align-items:center;gap:var(--sp-4);font-size:var(--fs-base);color:var(--c-text-secondary);cursor:pointer}
+
+.stats{display:flex;flex-wrap:wrap;gap:var(--sp-5);margin-bottom:var(--sp-6)}
+.stat{flex:0 0 148px;padding:var(--sp-5);border:1px solid var(--c-border-light);border-radius:var(--radius-lg);
+  background:var(--c-surface-readonly)}
+.stat .k{display:flex;align-items:center;gap:6px;color:var(--c-text-muted);font-size:var(--fs-sm)}
+.stat .k svg{width:14px;height:14px}
+.stat .v{margin-top:var(--sp-2);font-size:20px;font-weight:var(--fw-bold)}
+
+.tbl-scroll{overflow:auto;border:1px solid var(--c-border-light);border-radius:var(--radius-md)}
+table.prev{border-collapse:collapse;width:100%;font-size:var(--fs-sm)}
+table.prev th{background:var(--c-surface-muted);text-align:left;font-weight:var(--fw-semibold);
+  padding:var(--sp-4) var(--sp-5);border-bottom:1px solid var(--c-border);white-space:nowrap}
+table.prev td{padding:var(--sp-4) var(--sp-5);border-bottom:1px solid var(--c-border-light);vertical-align:top;
+  white-space:pre-line}
+table.prev tr.grp-first td{border-top:2px solid var(--c-border)}
+table.prev img{width:96px;height:auto;display:block;background:#fff}
+.tag{display:inline-block;padding:1px 7px;border-radius:var(--radius-full);font-size:var(--fs-xs);font-weight:var(--fw-semibold)}
+.tag-warn{background:var(--c-warning-bg);color:var(--c-warning)}
+.tag-info{background:var(--c-info-bg);color:var(--c-info)}
+
+.note{margin-top:var(--sp-6);padding:var(--sp-5);border-radius:var(--radius-md);font-size:var(--fs-sm);line-height:1.7}
+.note-warn{background:var(--c-warning-bg);color:#7c4a06}
+.note-info{background:var(--c-surface-readonly);color:var(--c-text-secondary);border:1px solid var(--c-border-light)}
+.note ul{margin:var(--sp-3) 0 0;padding-left:18px}
+
+/* 只要看得到完整 10 列就好，不用撐滿卡片剩餘高度：10 列 × 每列 40px（28px 輸入框 + 上下 padding 12px） */
+/* 完整看到第 10 列：實測單列高 40.8px（含 border-bottom），10 列共 408.8px，
+   400px 會把第 10 列切掉一截，抓 410px 留一點餘裕 */
+.dict-box{max-height:410px;border:1px solid var(--c-border-light);border-radius:var(--radius-md);overflow:auto}
+.dict-add-row{display:flex;align-items:center;justify-content:center;padding:var(--sp-3) var(--sp-4);
+  cursor:pointer;color:var(--c-text-muted)}
+.dict-add-row:hover{background:var(--c-surface-muted);color:var(--c-text-primary)}
+.dict-add-row svg{width:16px;height:16px;display:block}
+.dict-edit-row{display:flex;align-items:center;gap:var(--sp-4);margin-top:var(--sp-6)}
+/* dict-box 改成固定高度後不再撐滿卡片，讓匯出/匯入/還原這排貼齊卡片底部，
+   卡片高度被 .cards-row 的 align-items:stretch 拉齊時也不會多出一截空白飄在中間。
+   跟上面「修改清單」那排要留出明顯間距，不要兩排按鈕黏在一起 */
+.dict-col-actions{margin-top:auto;padding-top:var(--sp-7)}
+.dict-sub-note{color:var(--c-warning);font-weight:var(--fw-semibold)}
+.dict-row{display:flex;align-items:center;gap:var(--sp-4);padding:var(--sp-3) var(--sp-4);
+  border-bottom:1px solid var(--c-border-light)}
+.dict-row:last-child{border-bottom:none}
+.dict-row .idx{flex:none;width:20px;text-align:center;color:var(--c-text-placeholder);font-size:var(--fs-xs)}
+.dict-row input{flex:1;min-width:0;height:28px;padding:0 8px;border:1px solid var(--c-border);
+  border-radius:var(--radius-sm);font-family:inherit;font-size:var(--fs-sm);background:var(--c-bg-card)}
+.dict-row input:focus{outline:none;border-color:var(--c-primary-border);box-shadow:var(--shadow-focus-ring)}
+.dict-row input[readonly]{background:var(--c-surface-readonly);color:var(--c-text-muted);cursor:default}
+.dict-row .del{display:none;border:none;background:none;color:var(--c-text-placeholder);cursor:pointer;padding:2px}
+.dict-row .del svg{width:14px;height:14px}
+.dict-box.unlocked .del{display:inline-flex}
+.btn-ghost.active{background:var(--c-primary);border-color:var(--c-primary);color:var(--c-text-on-primary)}
+
+.output-card{border:1px solid var(--c-border);border-radius:var(--radius-lg);overflow:hidden}
+.output-card-header{display:flex;align-items:center;gap:var(--sp-4);padding:var(--sp-5) var(--sp-6);
+  border-bottom:1px solid var(--c-border-light);font-weight:var(--fw-semibold)}
+.output-dot{width:8px;height:8px;border-radius:var(--radius-full);background:var(--c-primary-border)}
+.output-file-row{display:flex;align-items:center;gap:var(--sp-5);padding:var(--sp-5) var(--sp-6)}
+.output-file-icon{width:34px;height:34px;border-radius:var(--radius-md);background:var(--c-surface-muted);
+  display:flex;align-items:center;justify-content:center;color:var(--c-text-muted);flex:none}
+.output-file-icon svg{width:17px;height:17px}
+.output-file-info{flex:1;min-width:0}
+.output-file-name{font-weight:var(--fw-semibold);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.output-file-sub{color:var(--c-text-placeholder);font-size:var(--fs-sm)}
+.output-file-time{color:var(--c-text-placeholder);font-size:var(--fs-sm)}
+.output-dl-btn{width:34px;height:34px;border-radius:var(--radius-md);border:1px solid var(--c-border);
+  background:var(--c-bg-card);color:var(--c-text-secondary);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.output-dl-btn:hover{border-color:var(--c-primary-border);background:var(--c-surface-muted)}
+.output-dl-btn svg{width:16px;height:16px}
+
+.hidden{display:none!important}
+
+.version-badge{position:fixed;right:var(--sp-6);bottom:var(--sp-5);z-index:9999;color:var(--c-text-muted);
+  font-family:var(--font-base);pointer-events:none;user-select:none;text-align:right;line-height:1.4}
+.version-badge .version-badge-line{font-size:var(--fs-xs)}
+.version-badge .version-badge-company{font-size:var(--fs-xs);color:var(--c-text-placeholder)}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <span class="badge"><span class="badge-dot" id="badgeDot"></span><span id="badgeText">離線版 · Offline</span></span>
+  <a class="btn-offline-dl" id="offlineDl" href="index.html" download="Quarterly_Sample_Master_List_ver_1_0_10.html"></a>
+</div>
+
+<div class="wrap">
+  <div class="page-title-block">
+    <h1>每季開發銷樣樣品總表</h1>
+  </div>
+
+  <div class="cards-row">
+  <section class="card">
+    <div class="card-head"><h2>選擇 BOM PDF</h2></div>
+    <div class="drop" id="drop">
+      <div id="dropIcon"></div>
+      <p class="drop-title">把 PDF 拖到這裡</p>
+      <p class="drop-sub">可一次選多份，同一個型体的多份 PDF 會自動併成一組</p>
+      <span class="drop-choose-btn">選擇檔案</span>
+      <p class="drop-caption">支援 ProductSpec_*.pdf</p>
+    </div>
+    <div class="queue-sub" id="queueSub">尚未選擇檔案</div>
+    <input type="file" id="fileInput" accept="application/pdf" multiple="" class="hidden">
+    <div class="queue hidden" id="queue"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>材質中英對照表</h2></div>
+    <div class="dict-box" id="dictMat"></div>
+    <div class="dict-sub" id="matSub"></div>
+    <div class="dict-edit-row">
+      <button class="btn btn-ghost btn-sm" id="toggleMatEdit">修改清單</button>
+      <button class="btn btn-sm hidden" id="matFinishEdit">完成修改</button>
+    </div>
+    <div class="btnrow dict-col-actions">
+      <button class="btn btn-ghost btn-sm" id="exportMat">匯出 JSON</button>
+      <button class="btn btn-ghost btn-sm" id="importMatBtn">匯入 JSON</button>
+      <button class="btn btn-ghost btn-sm" id="resetMat">還原預設值</button>
+      <input type="file" id="importMatFile" accept="application/json" class="hidden">
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>顏色中英對照表</h2></div>
+    <div class="dict-box" id="dictCol"></div>
+    <div class="dict-sub" id="colSub"></div>
+    <div class="dict-edit-row">
+      <button class="btn btn-ghost btn-sm" id="toggleColEdit">修改清單</button>
+      <button class="btn btn-sm hidden" id="colFinishEdit">完成修改</button>
+    </div>
+    <div class="btnrow dict-col-actions">
+      <button class="btn btn-ghost btn-sm" id="exportCol">匯出 JSON</button>
+      <button class="btn btn-ghost btn-sm" id="importColBtn">匯入 JSON</button>
+      <button class="btn btn-ghost btn-sm" id="resetCol">還原預設值</button>
+      <input type="file" id="importColFile" accept="application/json" class="hidden">
+    </div>
+  </section>
+  </div>
+
+  <!-- PDF 佇列的操作鈕：跟 cost-aggregate-offline 一樣，橫跨整排卡片寬度、貼齊左右兩端，
+       不塞在卡片1裡面——這樣三張卡片各自都是自成一體的白色卡片，高度才不會被外面多出來的
+       按鈕列拉得參差不齊 -->
+  <div class="btnrow btnrow-split card1-actions">
+    <button class="btn btn-ghost" id="clearBtn">清空已選</button>
+    <button class="btn" id="runBtn"><span id="runIcon"></span>開始處理</button>
+  </div>
+  <div id="runNote"></div>
+
+  <section class="card hidden" id="resultCard">
+    <div class="card-head"><h2>處理結果</h2><span class="sub" id="resultSub"></span></div>
+    <div class="stats" id="stats"></div>
+    <div id="warnBox"></div>
+    <div class="tbl-scroll"><table class="prev" id="prevTbl"></table></div>
+  </section>
+
+  <section class="card hidden" id="outputCard">
+    <div class="card-head"><h2>輸出檔案</h2></div>
+    <div class="output-card">
+      <div class="output-card-header"><span class="output-dot"></span><span>開發銷樣樣品總表</span></div>
+      <div class="output-file-row">
+        <div class="output-file-icon" id="outIcon"></div>
+        <div class="output-file-info">
+          <div class="output-file-name" id="outName">—</div>
+          <div class="output-file-sub" id="outSub">—</div>
+        </div>
+        <div class="output-file-time" id="outTime"></div>
+        <button class="output-dl-btn" id="outDl" title="下載"></button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="version-badge">
+  <div class="version-badge-line">Version&nbsp; 1.0.10&nbsp;&nbsp; (2026.08.18)</div>
+  <div class="version-badge-company">CHANTY Industrial Co., Ltd.</div>
+</div>
+
+<script>
+/* =========================================================================
+   季度開發樣品總表自動填表  build 1.0.10 (2026.08.18)
+   規格：樣品總表自動填表_規格書.md／維護說明：CLAUDE.md
+   ========================================================================= */
+pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+/* ===== 顯示設定層（純資料，不含邏輯） ===== */
+const ICONS={
+  clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  download:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M4 20h16"/></svg>',
+  upload:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>',
+  play:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5l11 7-11 7z"/></svg>',
+  file:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>',
+  doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
+  layers:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 14l9 5 9-5"/></svg>',
+  rows:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18"/></svg>',
+  image:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-5 5-2-2-3 3"/></svg>',
+  alert:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg>',
+  up:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>',
+  down:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
+  x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>'
+};
+
+/* 中英對照表預設值：從「參考用完成表單」7.4 工作表 I/J 欄萃取（25 材質 / 30 顏色）。
+   衝突（同一個英文被填過兩種中文）依「取多數、平手取首次出現」裁決：
+   Alabaster Dove→雪白色、Beige Multi→米色、Navy Knot→藍色、Poppy Punch→桃紅色。 */
+const DICT_DEFAULT={
+  materials:{
+    "BallySandalGrade":"牛皮","BabyGlossBGLea":"牛皮","BergamoBleather":"牛皮","CrinkleShineLea":"牛皮",
+    "EelSlickLea":"牛皮","MiniSerpentineLea":"牛皮","SftMlldShineLea":"牛皮","TwoToneSnkGlazeLea":"牛皮",
+    "CitySportSuedeLea":"牛反毛","DaVinciLLea":"羊皮","GlossyLeather":"羊皮","MtllcCrinklNadnaLE":"羊皮",
+    "NappaFinoLea":"羊皮","SheepMetalLeather":"羊皮","MicroCheetahSuede":"羊反毛","SSTLuxeSatinFab":"沙丁布",
+    "Cheetah Jacquard Fab":"豹紋布","SSTMicrofiYRMF2026":"仿皮絨","SheepSmthUL-27034":"","JadeMetalPu14002":"",
+    "SSTGlzShpPu QF7818":"","SST2WStrGlossyPu":"","NewTortoisePu":"","Moulded TPU":"","MaevaPUHJ14131945":""
+  },
+  colors:{
+    "Alabaster Dove":"雪白色","Silk White":"白色","Warm White":"暖白色","Autumn Beige":"米色","Beige Multi":"米色",
+    "Black":"黑色","Brown":"棕色","Dune Dust":"棕色","Warm Sepia":"棕色","Walnut Wake":"淺棕色",
+    "Coffee Bean":"咖啡色","Cafe":"咖啡色","Chocolate Bar":"巧克力色","Dk Chestnut":"深栗色",
+    "Caramel Nat":"駝色","Camel":"駝色","Hearts Flame":"紅色","Poppy Punch":"桃紅色","Mauve Mood":"粉色",
+    "Navy Knot":"藍色","Cerulean Sky":"藍色","Lime Spritz":"綠色","Ochre Yellow":"黃色","Gold Coin":"金色",
+    "LT Champagne":"香檳色","Toasted Umber":"杏色","Amethyst":"紫色","Clear":"透明色","Cappuccino":"","Caramel":""
+  }
+};
+const DICT_KEY='qsml_dict_v1';
+let DICT=loadDict();
+// 對照表預設鎖定，避免手滑改到既有詞條；按「材質修改」／「顏色修改」才解鎖看得到刪除鈕
+let dictUnlocked={materials:false,colors:false};
+// 解鎖後編輯發生在草稿上，不直接動 DICT——「完成修改」才寫回、「取消修改」直接丟棄草稿
+let dictDraft={materials:null,colors:null};
+
+/* 鞋圖裁切：先切掉最上面這個比例（客人號碼印在左上角），再求非白像素的邊界。
+   客人換版面、號碼位置變了就改這個常數（畫面不會報錯，只能靠肉眼看輸出）。 */
+const SKETCH_CROP_TOP=0.20;
+const SKETCH_EDGE_IGNORE=4;
+/* 鞋圖在 Excel 裡的顯示框（pt），比例維持原圖，量自「參考用完成表單」的 drawing1.xml */
+const ANCHOR={col:4,colOffEmu:28575,maxWpt:92,maxHpt:42,rowHpt:45};
+const EMU_PER_PT=12700;
+
+/* 內嵌的空白模板（輸出用空白表單/...模板.xlsx，14,950 bytes）。
+   輸出一律以它為底注入，不用 SheetJS 重寫，格式才不會跟使用者的模板分岔。 */
+const TEMPLATE_B64=
+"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";
+
+/* ===== 業務邏輯層：PDF 解析 ===== */
+async function extractPdfItems(file){
+  const buf=await file.arrayBuffer();
+  const pdf=await pdfjsLib.getDocument({data:buf}).promise;
+  const pages=[];
+  for(let pn=1;pn<=pdf.numPages;pn++){
+    const page=await pdf.getPage(pn);
+    const content=await page.getTextContent();
+    const vp=page.getViewport({scale:1});
+    const items=content.items
+      .map(it=>({text:it.str,x:Math.round(it.transform[4]),y:Math.round(vp.height-it.transform[5])}))
+      .filter(i=>i.text.trim());
+    pages.push(items);
+  }
+  return pages;
+}
+function groupRows(items,tol=4){
+  const rows=[];
+  items.forEach(item=>{
+    let r=rows.find(r=>Math.abs(r.y-item.y)<=tol);
+    if(!r){r={y:item.y,items:[]};rows.push(r);}
+    r.items.push(item);
+  });
+  rows.sort((a,b)=>a.y-b.y);
+  rows.forEach(r=>r.items.sort((a,b)=>a.x-b.x));
+  return rows;
+}
+// 值可能折行，而且折行的第一行有時排在 label 那一列「之上」（欄位垂直置中造成），
+// 所以取值的 y 範圍要用「前一個 label ~ 後一個 label」當上下界，不能只用 label 自己的 y。
+function pdfFieldValue(labels,values,labelMatch){
+  const sorted=labels.slice().sort((a,b)=>a.y-b.y);
+  const idx=sorted.findIndex(l=>labelMatch(l.text));
+  if(idx<0)return '';
+  const y0=idx>0?sorted[idx-1].y:-Infinity, y1=idx+1<sorted.length?sorted[idx+1].y:Infinity;
+  return values.filter(v=>v.y>y0+2&&v.y<y1-2).sort((a,b)=>a.y-b.y).map(v=>v.text).join(' ').replace(/\s+/g,' ').trim();
+}
+// 第一頁表頭是兩欄式：左欄 label x≈19／value x≈106，右欄 label x≈192／value x≈279（實測 34 份一致）
+function parseSpecHeader(page1Rows){
+  const L=(lo,hi)=>page1Rows.flatMap(r=>r.items.filter(it=>it.x>=lo&&it.x<hi).map(it=>({y:r.y,text:it.text})));
+  const leftLabels=L(10,45).map(o=>({...o,text:o.text.trim()}));
+  const leftValues=L(95,190);
+  const rightLabels=L(190,215).map(o=>({...o,text:o.text.trim()}));
+  const rightValues=L(255,600);
+  const g=(labels,values,re)=>pdfFieldValue(labels,values,t=>re.test(t));
+  const desc=g(rightLabels,rightValues,/^Product\s*Description:?$/i);
+  return {
+    productId : g(leftLabels,leftValues,/^Product\s*Id:?$/i),
+    seasonName: g(leftLabels,leftValues,/^Season\s*Name:?$/i),
+    brand     : g(leftLabels,leftValues,/^Brand\s*Family:?$/i),
+    stockName : (g(leftLabels,leftValues,/^Stock\s*Name:?$/i).split(/\s+/)[0])||'',
+    desc      : desc,
+    custNo    : (desc.match(/^([0-9][0-9A-Za-z]*-[0-9A-Za-z]+)/)||[])[1]||'',
+    lastNo    : g(rightLabels,rightValues,/^Last\s*No:?$/i),
+    outsoleNo : g(rightLabels,rightValues,/^Outsole\s*No:?$/i),
+    heelNo    : g(rightLabels,rightValues,/^Heel\s*No:?$/i)
+  };
+}
+// Season Name 的 token 順序不固定（實測有「27EDIT Naturalizer Spring2 2027」跟
+// 「Naturalizer Premium Spring2 2027」兩種），所以靠「扣掉已知 token」判斷，不靠位置切。
+function parseSeasonName(seasonName,brandFamily){
+  const out={customer:'',season:'',year:'',brandLine:'',ok:false};
+  if(!seasonName)return out;
+  const rest=[];
+  seasonName.trim().split(/\s+/).forEach(tk=>{
+    if(!out.year&&/^(19|20)\d{2}$/.test(tk)){out.year=tk;return;}
+    if(!out.season&&/^(spring|summer|fall|autumn|winter)\d*$/i.test(tk)){out.season=tk;return;}
+    if(!out.customer&&brandFamily&&tk.toLowerCase()===brandFamily.trim().toLowerCase()){out.customer=tk;return;}
+    rest.push(tk);
+  });
+  out.brandLine=rest.join(' ');
+  out.ok=!!(out.customer&&out.season&&out.year&&out.brandLine);
+  return out;
+}
+// B 欄：第一行「SP2  27」（兩個空白照參考表單原樣），第二行品牌線
+function brandSeasonCell(sn){
+  if(!sn.ok)return '';
+  const m=sn.season.match(/^([A-Za-z]+)(\d*)$/)||[];
+  const abbr=((m[1]||'').slice(0,2).toUpperCase())+(m[2]||'');
+  return abbr+'  '+sn.year.slice(-2)+'\n'+sn.brandLine;
+}
+function outputFileName(sn){
+  if(!sn.ok)return '开发_销样樣品總表.xlsx';
+  return sn.customer+'_'+sn.season+'_'+sn.year+'_开发_销样樣品總表.xlsx';
+}
+
+/* colorway 分欄：colorway 有幾個，欄位就往中間塞幾欄、整排位移，一定要從表頭實際
+   位置動態算欄界。值不是貼齊標題左緣（實測內縮約 24pt），所以欄界往左讓 20pt。 */
+function detectColorwayColumns(row){
+  const norm=t=>t.toLowerCase().trim();
+  const compIt=row.items.find(it=>norm(it.text)==='component');
+  const matIt =row.items.find(it=>norm(it.text)==='material');
+  if(!compIt||!matIt)return null;
+  const supIt=row.items.find(it=>norm(it.text)==='supplier');
+  const xSup=supIt?supIt.x:matIt.x+80;
+  const tailIt=row.items.filter(it=>/^(material type|hardness|gauge|size|quantity)$/.test(norm(it.text)))
+                        .sort((a,b)=>a.x-b.x)[0];
+  const xTail=tailIt?tailIt.x:1e5;
+  const cw=row.items.filter(it=>it.x>xSup+5&&it.x<xTail-5&&it.text.trim()).sort((a,b)=>a.x-b.x);
+  const cols=[];
+  cw.forEach(it=>{
+    const last=cols[cols.length-1];
+    if(last&&it.x-last.x<40){last.name+=' '+it.text.trim();}
+    else cols.push({x:it.x,name:it.text.trim()});
+  });
+  cols.forEach((c,i)=>{
+    c.x0=c.x-20;
+    c.x1=(i+1<cols.length)?cols[i+1].x-20:xTail-5;
+  });
+  return {
+    midCM:(compIt.x+matIt.x)/2,
+    midMS:(matIt.x+xSup)/2,
+    xSup:xSup, xTail:xTail,
+    supHi:cols.length?cols[0].x0:xTail-5,
+    cols:cols
+  };
+}
+const cellText=(items,lo,hi)=>items.filter(it=>it.x>=lo&&it.x<hi).sort((a,b)=>a.x-b.x).map(it=>it.text).join(' ').trim();
+
+/* 每個表格列在 PDF 裡都有隔行灰/白底色（方便閱讀用），同一個邏輯列裡每一欄的儲存格底色
+   一定相同，換到下一個邏輯列才會變色。所以「某一行到底是上一列的換行延續、還是新的一列」
+   用底色判斷比用 Y 座標容差可靠得多——Y 容差是照版面量出來的經驗值，客人改欄寬/字級/行距
+   就會悄悄失準（漏字或多字，畫面不會報錯）。沿用 Material_Consolidation 驗證過的邏輯。
+   用 getOperatorList() 把頁面上的填色矩形（含 CTM 變換後的真實座標與填色）全部抓出來。 */
+async function extractRowBands(file){
+  const buf=await file.arrayBuffer();
+  const pdf=await pdfjsLib.getDocument({data:buf}).promise;
+  const OPS=pdfjsLib.OPS;
+  const mul=(a,b)=>[a[0]*b[0]+a[1]*b[2],a[0]*b[1]+a[1]*b[3],a[2]*b[0]+a[3]*b[2],a[2]*b[1]+a[3]*b[3],a[4]*b[0]+a[5]*b[2]+b[4],a[4]*b[1]+a[5]*b[3]+b[5]];
+  const bandsPerPage=[];
+  for(let pn=1;pn<=pdf.numPages;pn++){
+    const page=await pdf.getPage(pn);
+    const vp=page.getViewport({scale:1});
+    const opList=await page.getOperatorList();
+    let ctm=[1,0,0,1,0,0]; const stack=[]; let fillColor=null; let pendingRect=null;
+    const bands=[];
+    for(let i=0;i<opList.fnArray.length;i++){
+      const fn=opList.fnArray[i],args=opList.argsArray[i];
+      if(fn===OPS.save)stack.push(ctm.slice());
+      else if(fn===OPS.restore)ctm=stack.pop()||ctm;
+      else if(fn===OPS.transform)ctm=mul(args,ctm);
+      else if(fn===OPS.setFillRGBColor)fillColor=args;
+      else if(fn===OPS.constructPath)pendingRect=args;
+      else if(fn===OPS.fill&&pendingRect){
+        const bb=pendingRect[2]; // [minX,maxX,minY,maxY]，還沒套 CTM 的區域座標
+        if(bb){
+          const corners=[[bb[0],bb[2]],[bb[1],bb[2]],[bb[0],bb[3]],[bb[1],bb[3]]]
+            .map(([x,y])=>[x*ctm[0]+y*ctm[2]+ctm[4],x*ctm[1]+y*ctm[3]+ctm[5]]);
+          const xs=corners.map(c=>c[0]),ys=corners.map(c=>c[1]);
+          bands.push({minX:Math.min.apply(null,xs),maxX:Math.max.apply(null,xs),
+                      y0:vp.height-Math.max.apply(null,ys),y1:vp.height-Math.min.apply(null,ys),
+                      color:fillColor?fillColor.join(','):null});
+        }
+        pendingRect=null;
+      }
+    }
+    bandsPerPage.push(bands);
+  }
+  return bandsPerPage;
+}
+const bandColorAt=(bands,x,y)=>{
+  if(!bands)return null;
+  const b=bands.find(b=>x>=b.minX-2&&x<=b.maxX+2&&y>=b.y0-1&&y<=b.y1+1);
+  return b?b.color:null;
+};
+
+/* 比底色更可靠的訊號：部位欄的每一個邏輯列在 PDF 裡就是一個「描邊矩形」（儲存格外框）。
+   欄位換行時那一格會變高、把兩行文字都包在同一個矩形裡；不同部位則是各自獨立的矩形。
+   實測（Caleres Tech Pack）：
+     CAMILA619289  upper1 y=291 與換行 `Lea` y=300  → 同一格 y[281~303]
+     SUNNY619389   upper1/upper2/upper3            → 三個各自獨立的格（底色卻全是同一個綠色）
+   所以「在同一個儲存格矩形內」可以直接當判斷依據，而且**可以拿來否決**（底色不行，見下方註解）。 */
+async function extractRowCells(file){
+  const buf=await file.arrayBuffer();
+  const pdf=await pdfjsLib.getDocument({data:buf}).promise;
+  const OPS=pdfjsLib.OPS;
+  const opName={}; for(const k in OPS)opName[OPS[k]]=k;
+  const mul=(a,b)=>[a[0]*b[0]+a[1]*b[2],a[0]*b[1]+a[1]*b[3],a[2]*b[0]+a[3]*b[2],a[2]*b[1]+a[3]*b[3],a[4]*b[0]+a[5]*b[2]+b[4],a[4]*b[1]+a[5]*b[3]+b[5]];
+  const cellsPerPage=[];
+  for(let pn=1;pn<=pdf.numPages;pn++){
+    const page=await pdf.getPage(pn);
+    const vp=page.getViewport({scale:1});
+    const opList=await page.getOperatorList();
+    let ctm=[1,0,0,1,0,0]; const stack=[]; let pending=null; const cells=[];
+    for(let i=0;i<opList.fnArray.length;i++){
+      const fn=opList.fnArray[i],args=opList.argsArray[i];
+      if(fn===OPS.save)stack.push(ctm.slice());
+      else if(fn===OPS.restore)ctm=stack.pop()||ctm;
+      else if(fn===OPS.transform)ctm=mul(args,ctm);
+      else if(fn===OPS.constructPath)pending=args;
+      else if(pending&&/stroke/i.test(opName[fn]||'')){
+        const bb=pending[2];
+        if(bb){
+          const corners=[[bb[0],bb[2]],[bb[1],bb[2]],[bb[0],bb[3]],[bb[1],bb[3]]]
+            .map(([x,y])=>[x*ctm[0]+y*ctm[2]+ctm[4],x*ctm[1]+y*ctm[3]+ctm[5]]);
+          const xs=corners.map(c=>c[0]),ys=corners.map(c=>c[1]);
+          const c={x0:Math.min.apply(null,xs),x1:Math.max.apply(null,xs),
+                   y0:vp.height-Math.max.apply(null,ys),y1:vp.height-Math.min.apply(null,ys)};
+          // 只留「像儲存格」的：高度介於一列到兩三列之間，而且從最左邊的部位欄開始
+          if(c.y1-c.y0>=6&&c.y1-c.y0<=60&&c.x0<60)cells.push(c);
+        }
+        pending=null;
+      }
+    }
+    cellsPerPage.push(cells);
+  }
+  return cellsPerPage;
+}
+const cellBoxAt=(cells,y)=>{
+  if(!cells||!cells.length)return null;
+  const hits=cells.filter(c=>y>=c.y0-1&&y<=c.y1+1);
+  if(!hits.length)return null;
+  hits.sort((a,b)=>(a.y1-a.y0)-(b.y1-b.y0));   // 巢狀時取最小的那一格
+  return hits[0];
+};
+const sameCell=(a,b)=>!!a&&!!b&&Math.abs(a.y0-b.y0)<0.6&&Math.abs(a.y1-b.y1)<0.6;
+
+/* 只有「中性灰階」（R≈G≈B，也就是隔行的灰/白條紋）才是有意義的列訊號。
+   業務確認：客人 BOM 上那些彩色標示（綠 164,215,107、橘黃 243,192,49…）是**作業上醒目用的**，
+   誰做的檔案就填什麼顏色，**沒有固定意義**，所以帶彩度的一律當成「這裡沒有訊號」，
+   改用儲存格描邊矩形（線條）輔助判斷。 */
+const isStripeColor=c=>{
+  if(!c)return false;
+  const p=c.split(',').map(Number);
+  if(p.length<3||p.some(isNaN))return false;
+  return (Math.max.apply(null,p)-Math.min.apply(null,p))<=12;
+};
+
+
+/* 逐 colorway 抓 upper* 部位的材料與顏色。只看 Section: Upper，其餘 Section 不碰。 */
+function parseUpperMaterials(pages,bandsPerPage,cellsPerPage){
+  const cellsOK=!!(cellsPerPage&&cellsPerPage.some(c=>c&&c.length));
+  let cols=null, section='', faces=[], colorwayNames=[];
+  let lastFace=null, lastY=-1e9, lastBand=null, lastCell=null;
+  for(let pi=0;pi<pages.length;pi++){
+    const items=pages[pi];
+    const bands=bandsPerPage?bandsPerPage[pi]:null;
+    const cells=cellsPerPage?cellsPerPage[pi]:null;
+    const rows=groupRows(items,4);
+    for(const row of rows){
+      const flat=row.items.map(it=>it.text).join(' ');
+      const sm=flat.match(/Section:\s*(.+)$/i);
+      if(sm){section=sm[1].trim();lastFace=null;lastBand=null;lastCell=null;continue;}
+      const hdr=detectColorwayColumns(row);
+      if(hdr){
+        cols=hdr;
+        if(!colorwayNames.length&&hdr.cols.length)colorwayNames=hdr.cols.map(c=>c.name);
+        lastFace=null;lastBand=null;lastCell=null;
+        continue;
+      }
+      if(!cols||!/^upper$/i.test(section))continue;
+      const comp=cellText(row.items,cols.midCM-90,cols.midCM);
+      const mat =cellText(row.items,cols.midCM,cols.midMS);
+      const mt  =cellText(row.items,cols.xTail-5,cols.xTail+90);
+      const colorOf=i=>cellText(row.items,cols.cols[i].x0,cols.cols[i].x1);
+      const um=comp.match(/^upper\s*(\d*)$/i);
+      // 這一行的儲存格底色（取部位欄的位置去問）
+      const partItem=row.items.find(it=>it.x<cols.midCM)||row.items[0];
+      const thisBand=bandColorAt(bands,(partItem?partItem.x:0)+3,row.y+3);
+      const thisCell=cellBoxAt(cells,row.y);
+
+      // **跟 Material_Consolidation 刻意不同的一點**：那邊的部位名稱很長（`heelWedgeCover_ptc_100002`）
+      // 會自己換行，所以連「這一行有部位名稱」都要交給底色判斷；本專案只讀 `upper1`~`upper8`，
+      // 名稱短到不可能換行，所以只要比對得出 `upper\d*` 就一定是新的一個面，不進換行判斷，
+      // 避免萬一底色不是嚴格隔行交替時把兩個面誤併成一個（那會直接少掉一個面，很難發現）。
+      if(um){
+        lastFace={
+          face:parseInt(um[1]||'1',10),
+          material:mat, materialType:mt,
+          colors:cols.cols.map((c,i)=>colorOf(i))
+        };
+        faces.push(lastFace);
+        lastY=row.y; lastBand=thisBand; lastCell=thisCell;
+        continue;
+      }
+      // 沒有部位名稱 → 可能是上一列的換行延續。判斷順序（業務定案：灰/白為主、線條為輔）：
+      //  1. **隔行灰/白條紋**：兩行都是中性灰階而且同色 → 同一列。
+      //  2. **儲存格描邊矩形（輔助）**：條紋判不出來時（其中一行壓在無意義的彩色標示上）用它。
+      //     實測 CAMILA619289 `CitySportSuede`+`Lea`、SUNNY-JELLY619400 `Moulded`+`TPU`
+      //     的換行行都落在橘黃標示上，只靠條紋會被截斷，靠矩形才接得回來。
+      //  3. Y 座標容差：兩者都抓不到時的最後備援。
+      if(!comp&&lastFace){
+        let cont;
+        if(isStripeColor(thisBand)&&isStripeColor(lastBand)&&thisBand===lastBand&&row.y-lastY<=20)cont=true;
+        else if(thisCell&&lastCell)cont=sameCell(thisCell,lastCell);
+        else cont=(row.y-lastY<=14);
+        if(cont){
+          // 接回去時不補空白（多數是斷在字中間），該有空白的交給 dictFind() 用對照表的寫法還原
+          if(mat)lastFace.material=(lastFace.material+mat).replace(/\s+/g,' ').trim();
+          cols.cols.forEach((c,i)=>{
+            const v=colorOf(i);
+            if(v)lastFace.colors[i]=(lastFace.colors[i]+' '+v).replace(/\s+/g,' ').trim();
+          });
+          if(mt&&!lastFace.materialType)lastFace.materialType=mt;
+          lastY=row.y;
+          continue;
+        }
+      }
+      if(comp){lastFace=null;lastBand=null;lastCell=null;}
+    }
+  }
+  faces.sort((a,b)=>a.face-b.face);
+  return {faces:faces,colorwayNames:colorwayNames,colorwayCount:(cols&&cols.cols.length)||0,
+          cellsOK:cellsOK};
+}
+
+/* ===== 業務邏輯層：對照表查表 ===== */
+// 顏色 key 正規化：去掉尾端色號數字、去掉括號補述，讓 Black / Black 10 / Black 21 共用一筆
+function normalizeColorKey(s){
+  return (s||'').replace(/\([^)]*\)/g,' ').replace(/\s+\d+\s*$/,'').replace(/\s+/g,' ').trim();
+}
+// 回傳 {key,zh}：key 是對照表裡的「正規寫法」。材料名在 PDF 裡換行時兩行會被接成一串
+// （`Moulded TPU`→`MouldedTPU`），而斷在字中間的又本來就不該有空白（`CitySportSuede`+`Lea`
+// →`CitySportSuedeLea`），光看座標分不出這兩種。所以查表時忽略空白比對，查到就**用對照表的
+// 寫法當標準答案**，空白對不對交給對照表決定，不要自己猜。
+function dictFind(kind,key){
+  const tbl=DICT[kind]||{};
+  if(Object.prototype.hasOwnProperty.call(tbl,key))return {key:key,zh:tbl[key]};
+  const lower=key.toLowerCase();
+  let hit=Object.keys(tbl).find(k=>k.toLowerCase()===lower);
+  if(hit)return {key:hit,zh:tbl[hit]};
+  const squash=s=>s.replace(/\s+/g,'').toLowerCase();
+  const sq=squash(key);
+  hit=Object.keys(tbl).find(k=>squash(k)===sq);
+  return hit?{key:hit,zh:tbl[hit]}:null;
+}
+function dictLookup(kind,key){
+  const f=dictFind(kind,key);
+  return f?f.zh:null;
+}
+// 查不到時只對皮料推測（Material Type = cow/kid/sheep），布料與 PU 一律不推測
+function guessMaterialZh(material,materialType){
+  const mt=(materialType||'').toLowerCase();
+  const suede=/suede|nubuck|反毛/i.test(material||'');
+  if(/\bcow\b/.test(mt))return suede?'牛反毛':'牛皮';
+  if(/\bkid\b|\bsheep\b|\blamb\b/.test(mt))return suede?'羊反毛':'羊皮';
+  return '';
+}
+function materialLabel(face,unknown){
+  const name=(face.material||'').trim();
+  if(!name)return '';
+  const found=dictFind('materials',name);
+  if(found)return found.key+(found.zh||'');   // 用對照表的正規寫法輸出，空白才會跟客人的寫法一致
+  const guess=guessMaterialZh(name,face.materialType);
+  unknown.push({kind:'材質',key:name,guess:guess});
+  return name+guess;
+}
+function colorLabel(raw,unknown){
+  const val=(raw||'').trim();
+  if(!val)return '';
+  const key=normalizeColorKey(val);
+  const zh=dictLookup('colors',key);
+  if(zh===null){unknown.push({kind:'顏色',key:key,guess:''});return val;}
+  return zh?val+'\n'+zh:val;
+}
+
+/* 多面併寫：值相同的面號併成一組。
+   - 連續（不論幾個，兩個也算）→ `面A~B：`，這是使用者定案的統一寫法
+     （參考表單原本混用 `面1/2/3：` 跟 `面1-8：`，一律改成 `~`）
+   - 不連續 → 只能列出來 `面2/4/6/8：`（寫成 `面2~8` 會把 3/5/7 也含進去，意思就錯了）
+   - 只有一個面 → 不加前綴
+   - 面號跳號不補、不重編，PDF 有 `upper1`/`upper3` 就輸出 `面1/3：`
+   材料跟顏色各自獨立分組（同一列可能材料一組、顏色三組）。 */
+function formatFaceGroups(pairs){
+  const use=pairs.filter(p=>p.val);
+  if(!use.length)return '';
+  if(use.length===1&&pairs.length===1)return use[0].val;
+  const groups=[];
+  use.forEach(p=>{
+    const g=groups.find(g=>g.val===p.val);
+    if(g)g.faces.push(p.face); else groups.push({val:p.val,faces:[p.face]});
+  });
+  return groups.map(g=>{
+    const f=g.faces.slice().sort((a,b)=>a-b);
+    const consecutive=f.every((n,i)=>i===0||n===f[i-1]+1);
+    const spec=(consecutive&&f.length>=2)?(f[0]+'~'+f[f.length-1]):f.join('/');
+    return '面'+spec+'：'+g.val;
+  }).join('\n');
+}
+
+/* 型体排序：字母序，但同基底名時基底排最前（SUNNY → SUNNY2 → SUNNY-JELLY → SUNNY-STUD）。
+   不能用單純 ASCII 排序，那會把基底名排到最後。組內款號升序。 */
+function sortStyles(groups){
+  const base=n=>n.replace(/[-_].*$/,'').replace(/\d+$/,'');
+  const suffix=n=>n.slice(base(n).length);
+  groups.sort((a,b)=>{
+    const ba=base(a.style),bb=base(b.style);
+    if(ba!==bb)return ba.localeCompare(bb);
+    const sa=suffix(a.style),sb=suffix(b.style);
+    const rank=s=>!s?0:(/^\d+$/.test(s)?1:2);   // 基底 → 數字變體(SUNNY2) → 具名變體(SUNNY-JELLY)
+    const ra=rank(sa),rb=rank(sb);
+    if(ra!==rb)return ra-rb;
+    return sa.localeCompare(sb,undefined,{numeric:true});
+  });
+  groups.forEach(g=>g.files.sort((x,y)=>(x.code||'').localeCompare(y.code||'',undefined,{numeric:true})));
+  return groups;
+}
+
+/* 列骨架：一份 PDF 的第 1 個 colorway 佔一列並填款號，第 2、3… 個各佔一列、C 欄留空；
+   同一個型体的多份 PDF 共用一個序號，序號/品牌季節/客人/楦頭號只填在該組第一列；
+   I 欄若跟上一列相同就留空（但每組第一列一定填）。 */
+function buildRows(groups){
+  const rows=[]; const unknown=[]; let itemNo=0;
+  groups.forEach(g=>{
+    itemNo++;
+    const first=g.files[0];
+    const sn=first.season;
+    let prevMaterial=null;
+    g.rowStart=rows.length;
+    g.files.forEach((f,fi)=>{
+      const n=Math.max(f.upper.colorwayCount,1);
+      for(let ci=0;ci<n;ci++){
+        const facePairs=f.upper.faces.map(fa=>({face:fa.face,val:materialLabel(fa,unknown)}));
+        const colorPairs=f.upper.faces.map(fa=>({face:fa.face,val:colorLabel(fa.colors[ci],unknown)}));
+        const matCell=formatFaceGroups(facePairs);
+        const colCell=formatFaceGroups(colorPairs);
+        const isGroupFirst=(fi===0&&ci===0);
+        const lastNo=(f.head.lastNo||'').trim();
+        rows.push({
+          groupIdx:g.idx,
+          style:g.style,
+          A:isGroupFirst?String(itemNo):'',
+          B:isGroupFirst?brandSeasonCell(sn):'',
+          C:ci===0?(isGroupFirst?(g.style+' '+f.code):f.code):'',
+          F:isGroupFirst?(f.head.custNo||''):'',
+          G:isGroupFirst?lastNo:'',
+          H:isGroupFirst?lastNo:'',
+          I:(matCell&&matCell===prevMaterial&&!isGroupFirst)?'':matCell,
+          J:colCell,
+          colorway:(f.upper.colorwayNames[ci]||''),
+          file:f.name
+        });
+        if(matCell)prevMaterial=matCell;
+      }
+    });
+    g.rowEnd=rows.length-1;
+  });
+  return {rows:rows,unknown:unknown};
+}
+
+/* ===== 業務邏輯層：鞋圖 ===== */
+// 用 getOperatorList() 讀出頁面實際嵌入的圖片繪製指令、追蹤座標變換矩陣算出各圖範圍，
+// 取面積最大的一張（實測鞋圖 621×480、logo 304×224，差 4.4 倍）。沿用 Material_Consolidation。
+async function extractSketch(file){
+  const buf=await file.arrayBuffer();
+  const pdf=await pdfjsLib.getDocument({data:buf}).promise;
+  const page=await pdf.getPage(1);
+  const scale=2;
+  const vp=page.getViewport({scale:scale});
+  const full=document.createElement('canvas');
+  full.width=vp.width; full.height=vp.height;
+  await page.render({canvasContext:full.getContext('2d'),viewport:vp}).promise;
+  const opList=await page.getOperatorList();
+  const OPS=pdfjsLib.OPS;
+  const mul=(a,b)=>[a[0]*b[0]+a[1]*b[2],a[0]*b[1]+a[1]*b[3],a[2]*b[0]+a[3]*b[2],a[2]*b[1]+a[3]*b[3],a[4]*b[0]+a[5]*b[2]+b[4],a[4]*b[1]+a[5]*b[3]+b[5]];
+  let ctm=[1,0,0,1,0,0]; const stack=[]; const boxes=[];
+  for(let i=0;i<opList.fnArray.length;i++){
+    const fn=opList.fnArray[i],args=opList.argsArray[i];
+    if(fn===OPS.save)stack.push(ctm.slice());
+    else if(fn===OPS.restore)ctm=stack.pop()||ctm;
+    else if(fn===OPS.transform)ctm=mul(args,ctm);
+    else if(fn===OPS.paintImageXObject||fn===OPS.paintJpegXObject){
+      const corners=[[0,0],[1,0],[0,1],[1,1]].map(([x,y])=>[x*ctm[0]+y*ctm[2]+ctm[4],x*ctm[1]+y*ctm[3]+ctm[5]]);
+      const xs=corners.map(c=>c[0]),ys=corners.map(c=>c[1]);
+      boxes.push({x0:Math.min.apply(null,xs),x1:Math.max.apply(null,xs),y0:Math.min.apply(null,ys),y1:Math.max.apply(null,ys)});
+    }
+  }
+  if(!boxes.length)return null;
+  boxes.sort((a,b)=>(b.x1-b.x0)*(b.y1-b.y0)-(a.x1-a.x0)*(a.y1-a.y0));
+  const big=boxes[0],pageH=page.view[3]-page.view[1],pad=2;
+  const cx0=Math.max(0,big.x0*scale-pad),cx1=Math.min(vp.width,big.x1*scale+pad);
+  const cy0=Math.max(0,(pageH-big.y1)*scale-pad),cy1=Math.min(vp.height,(pageH-big.y0)*scale+pad);
+  const w=Math.round(cx1-cx0),h=Math.round(cy1-cy0);
+  if(w<10||h<10)return null;
+  const out=document.createElement('canvas');
+  out.width=w; out.height=h;
+  out.getContext('2d').drawImage(full,cx0,cy0,w,h,0,0,w,h);
+  return out;
+}
+// 先切掉最上面 SKETCH_CROP_TOP（客人號碼印在左上角），再依非白像素的邊界裁掉白邊。
+// 外圈 SKETCH_EDGE_IGNORE 像素不看：擷取範圍會多帶到頁面表格的框線（實測最底下兩列
+// 是整排深色），不忽略的話 bounding box 會被那條線撐滿、等於完全沒裁到。
+function cropSketch(canvas){
+  const W=canvas.width,H=canvas.height;
+  const ctx=canvas.getContext('2d');
+  let data;
+  try{ data=ctx.getImageData(0,0,W,H).data; }catch(e){ return canvas; }
+  const m=SKETCH_EDGE_IGNORE;
+  const top=Math.max(Math.floor(H*SKETCH_CROP_TOP),m);
+  let minX=W,minY=H,maxX=-1,maxY=-1;
+  for(let y=top;y<H-m;y++){
+    for(let x=m;x<W-m;x++){
+      const i=(y*W+x)*4;
+      if(data[i]<250||data[i+1]<250||data[i+2]<250){
+        if(x<minX)minX=x; if(x>maxX)maxX=x;
+        if(y<minY)minY=y; if(y>maxY)maxY=y;
+      }
+    }
+  }
+  if(maxX<0||maxY<0)return canvas;
+  const pad=2;
+  const x0=Math.max(0,minX-pad),y0=Math.max(top,minY-pad);
+  const w=Math.min(W,maxX+pad)-x0,h=Math.min(H,maxY+pad)-y0;
+  if(w<8||h<8)return canvas;
+  const out=document.createElement('canvas');
+  out.width=w; out.height=h;
+  out.getContext('2d').drawImage(canvas,x0,y0,w,h,0,0,w,h);
+  return out;
+}
+const canvasToPng=c=>new Promise(res=>c.toBlob(b=>res(b),'image/png'));
+
+/* ===== 業務邏輯層：輸出 xlsx（以內嵌模板為底注入） ===== */
+const xmlEsc=s=>String(s==null?'':s)
+  .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+  .replace(/"/g,'&quot;').replace(/\r\n|\r|\n/g,'&#10;');
+const COLS='ABCDEFGHIJKLMNOPQRSTUVW'.split('');
+function cellXml(ref,val){
+  if(val===''||val==null)return '<c r="'+ref+'" s="11"/>';
+  return '<c r="'+ref+'" s="11" t="inlineStr"><is><t xml:space="preserve">'+xmlEsc(val)+'</t></is></c>';
+}
+function injectRows(sheetXml,rows){
+  const firstRow=4;
+  const lastData=firstRow+rows.length-1;
+  const totalRow=lastData+1;
+  let out='';
+  rows.forEach((r,i)=>{
+    const rn=firstRow+i;
+    out+='<row r="'+rn+'" spans="1:23" ht="45" customHeight="1">';
+    COLS.forEach(c=>{ out+=cellXml(c+rn,r[c]!==undefined?r[c]:''); });
+    out+='</row>';
+  });
+  out+='<row r="'+totalRow+'" spans="1:23" ht="27.95" customHeight="1">';
+  COLS.forEach(c=>{
+    const ref=c+totalRow;
+    if(c==='A')out+='<c r="'+ref+'" s="11" t="inlineStr"><is><t>总数</t></is></c>';
+    else if(c==='R')out+='<c r="'+ref+'" s="11"><f>SUM(R'+firstRow+':R'+lastData+')</f></c>';
+    else out+='<c r="'+ref+'" s="11"/>';
+  });
+  out+='</row>';
+
+  const start=sheetXml.indexOf('<row r="4"');
+  const end=sheetXml.indexOf('</sheetData>');
+  if(start<0||end<0)throw new Error('模板的 sheet1.xml 結構跟預期不同，找不到資料列的位置');
+  let xml=sheetXml.slice(0,start)+out+sheetXml.slice(end);
+  xml=xml.replace(/<dimension ref="A1:[A-Z]+\d+"\/>/,'<dimension ref="A1:Z'+totalRow+'"/>');
+  xml=xml.replace(/<rowBreaks[\s\S]*?<\/rowBreaks>/,'');   // 手動分頁點是綁舊列數的，列數一變就會落在奇怪的地方
+  return {xml:xml,lastRow:totalRow};
+}
+function injectDrawings(images){
+  // 一個型体一張圖，用 oneCellAnchor 錨在該組列範圍的中間，維持原圖比例
+  let anchors='',rels='';
+  images.forEach((im,i)=>{
+    const rid='rId'+(i+1);
+    const aspect=im.w/im.h;
+    let dw=ANCHOR.maxWpt, dh=dw/aspect;
+    if(dh>ANCHOR.maxHpt){dh=ANCHOR.maxHpt;dw=dh*aspect;}
+    const rowOff=Math.max(0,Math.round((ANCHOR.rowHpt-dh)/2*EMU_PER_PT));
+    anchors+='<xdr:oneCellAnchor>'
+      +'<xdr:from><xdr:col>'+ANCHOR.col+'</xdr:col><xdr:colOff>'+ANCHOR.colOffEmu+'</xdr:colOff>'
+      +'<xdr:row>'+(im.row-1)+'</xdr:row><xdr:rowOff>'+rowOff+'</xdr:rowOff></xdr:from>'
+      +'<xdr:ext cx="'+Math.round(dw*EMU_PER_PT)+'" cy="'+Math.round(dh*EMU_PER_PT)+'"/>'
+      +'<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="'+(i+2)+'" name="Sketch '+(i+1)+'"/>'
+      +'<xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>'
+      +'<xdr:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="'+rid+'"/>'
+      +'<a:stretch><a:fillRect/></a:stretch></xdr:blipFill>'
+      +'<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+Math.round(dw*EMU_PER_PT)+'" cy="'+Math.round(dh*EMU_PER_PT)+'"/></a:xfrm>'
+      +'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></xdr:spPr>'
+      +'</xdr:pic><xdr:clientData/></xdr:oneCellAnchor>';
+    rels+='<Relationship Id="'+rid+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image'+(i+1)+'.png"/>';
+  });
+  return {
+    drawing:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      +'<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" '
+      +'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'+anchors+'</xdr:wsDr>',
+    rels:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      +'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+rels+'</Relationships>'
+  };
+}
+// 手拼 XML 很容易漏掉收尾標籤，這種檔案 Excel 會直接拒開、而且不會告訴你壞在哪。
+// 寫進 zip 前自己先 parse 一次，壞掉就當場報錯，不要送出壞檔。
+function assertXml(xml,name){
+  const doc=new DOMParser().parseFromString(xml,'application/xml');
+  const err=doc.getElementsByTagName('parsererror')[0];
+  if(err)throw new Error(name+' 產生出來不是合法的 XML：'+err.textContent.replace(/\s+/g,' ').slice(0,200));
+}
+async function buildXlsxBlob(rows,images){
+  const zip=await JSZip.loadAsync(TEMPLATE_B64,{base64:true});
+  const sheetPath='xl/worksheets/sheet1.xml';
+  let sheet=await zip.file(sheetPath).async('string');
+  const res=injectRows(sheet,rows);
+  sheet=res.xml;
+
+  if(images.length){
+    sheet=sheet.replace('</worksheet>','<drawing r:id="rId2"/></worksheet>');
+    const relPath='xl/worksheets/_rels/sheet1.xml.rels';
+    let rel=await zip.file(relPath).async('string');
+    rel=rel.replace('</Relationships>',
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>');
+    zip.file(relPath,rel);
+
+    const d=injectDrawings(images);
+    assertXml(d.drawing,'drawing1.xml');
+    zip.file('xl/drawings/drawing1.xml',d.drawing);
+    zip.file('xl/drawings/_rels/drawing1.xml.rels',d.rels);
+    for(let i=0;i<images.length;i++){
+      zip.file('xl/media/image'+(i+1)+'.png',await images[i].blob.arrayBuffer());
+    }
+    const ctPath='[Content_Types].xml';
+    let ct=await zip.file(ctPath).async('string');
+    if(ct.indexOf('Extension="png"')<0)
+      ct=ct.replace('<Default Extension="rels"','<Default Extension="png" ContentType="image/png"/><Default Extension="rels"');
+    ct=ct.replace('</Types>','<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>');
+    zip.file(ctPath,ct);
+  }
+  assertXml(sheet,'sheet1.xml');
+  zip.file(sheetPath,sheet);
+
+  // 列印範圍是綁在 workbook.xml 的具名範圍上，列數變了要跟著改，不然會印不完
+  const wbPath='xl/workbook.xml';
+  let wb=await zip.file(wbPath).async('string');
+  wb=wb.replace(/\$A\$1:\$W\$\d+/,'$A$1:$W$'+res.lastRow);
+  zip.file(wbPath,wb);
+
+  return zip.generateAsync({type:'blob',
+    mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    compression:'DEFLATE'});
+}
+
+/* ===== 流程層 ===== */
+let pdfQueue=[];
+let RESULT=null;
+let lastDirty=null;
+
+function fileStyleCode(name){
+  const m=name.match(/ProductSpec_(.+?)_/i);
+  const raw=m?m[1]:name.replace(/\.pdf$/i,'');
+  const mm=raw.match(/^(.*?)(\d{5,})$/);
+  return mm?{style:mm[1],code:mm[2]}:{style:raw,code:''};
+}
+async function handlePdfFiles(files){
+  const parsed=[],warns=[];
+  let cellFallback=0;
+  for(const f of files){
+    const pages=await extractPdfItems(f);
+    const head=parseSpecHeader(groupRows(pages[0]||[],4));
+    // 底色抓不到不是致命錯誤，parseUpperMaterials() 會退回 Y 容差
+    let bands=null,cells=null;
+    try{ bands=await extractRowBands(f); }catch(e){ bands=null; }
+    try{ cells=await extractRowCells(f); }catch(e){ cells=null; }
+    const upper=parseUpperMaterials(pages,bands,cells);
+    if(!upper.cellsOK)cellFallback++;
+    const fromName=fileStyleCode(f.name);
+    const idm=(head.productId||'').match(/^(.*?)\s+(\d{4,})$/);
+    const style=(idm?idm[1]:fromName.style).trim();
+    const code=(idm?idm[2]:fromName.code).trim();
+    const season=parseSeasonName(head.seasonName,head.brand);
+    if(!season.ok)warns.push(f.name+'：Season Name「'+(head.seasonName||'（空白）')+'」拆不乾淨，B 欄與檔名會留空');
+    if(!head.custNo)warns.push(f.name+'：Product Description 沒有客人號碼前綴，F 欄留空');
+    if(!upper.faces.length)warns.push(f.name+'：抓不到 upper 部位，I／J 欄會是空的');
+    if(!head.lastNo)warns.push(f.name+'：沒有 Last No，G／H 欄留空');
+    parsed.push({name:f.name,file:f,head:head,upper:upper,style:style,code:code,season:season});
+  }
+  // 依型体分組
+  const map=new Map();
+  parsed.forEach(p=>{
+    if(!map.has(p.style))map.set(p.style,{style:p.style,files:[]});
+    map.get(p.style).files.push(p);
+  });
+  const groups=sortStyles(Array.from(map.values()));
+  groups.forEach((g,i)=>g.idx=i);
+
+  const built=buildRows(groups);
+
+  // 鞋圖：一個型体一張，取該組第一份 PDF
+  const images=[];
+  for(const g of groups){
+    const raw=await extractSketch(g.files[0].file).catch(()=>null);
+    if(!raw){warns.push(g.style+'：抓不到鞋圖');continue;}
+    const cropped=cropSketch(raw);
+    const blob=await canvasToPng(cropped);
+    if(!blob){warns.push(g.style+'：鞋圖轉檔失敗');continue;}
+    images.push({style:g.style,blob:blob,w:cropped.width,h:cropped.height,
+                 url:URL.createObjectURL(blob),row:0,rowStart:g.rowStart,rowEnd:g.rowEnd});
+  }
+  if(cellFallback)warns.push(cellFallback+' / '+files.length+' 份 PDF 抓不到部位欄的儲存格外框，'
+    +'換行判斷退回底色／Y 座標容差備援（可靠度較低）。這幾份的 I／J 欄請多核對一次');
+  const seasons=parsed.map(p=>p.season).filter(s=>s.ok);
+  const s0=seasons[0]||{ok:false};
+  if(seasons.some(s=>s.customer!==s0.customer||s.season!==s0.season||s.year!==s0.year))
+    warns.push('這批 PDF 的客戶名／季度／年份不一致，輸出檔名用第一份的值，請確認是不是混到別季的檔案');
+
+  return {groups:groups,rows:built.rows,unknown:built.unknown,images:images,warns:warns,season:s0,fileCount:files.length};
+}
+
+/* ===== 畫面層 ===== */
+const $=id=>document.getElementById(id);
+function updateQueueUI(){
+  const q=$('queue');
+  q.innerHTML=pdfQueue.map(f=>
+    '<div class="queue-row"><span>'+ICONS.file+'</span><span class="nm">'+f.name+'</span>'
+    +'<span class="sz">'+(f.size/1024).toFixed(0)+' KB</span></div>').join('');
+  q.classList.toggle('hidden',!pdfQueue.length);
+  $('queueSub').textContent=pdfQueue.length?('已選 '+pdfQueue.length+' 份'):'尚未選擇檔案';
+  reportDirtyState();
+}
+function statTile(icon,k,v){
+  return '<div class="stat"><div class="k">'+icon+'<span>'+k+'</span></div><div class="v">'+v+'</div></div>';
+}
+function renderPreview(){
+  const rows=RESULT.rows;
+  const imgByStyle={}; RESULT.images.forEach(im=>imgByStyle[im.style]=im);
+  let html='<thead><tr><th>#</th><th>品牌/季節</th><th>客人型体</th><th>鞋圖</th><th>客人</th>'
+    +'<th>楦頭號</th><th>大底号</th><th>鞋面材料</th><th>顏色</th><th>順序</th></tr></thead><tbody>';
+  rows.forEach(r=>{
+    const first=!!r.A;
+    const im=first?imgByStyle[r.style]:null;
+    const g=RESULT.groups[r.groupIdx];
+    html+='<tr'+(first?' class="grp-first"':'')+'>'
+      +'<td>'+(r.A||'')+'</td><td>'+esc(r.B)+'</td><td>'+esc(r.C)+'</td>'
+      +'<td>'+(im?'<img src="'+im.url+'" alt="">':'')+'</td>'
+      +'<td>'+esc(r.F)+'</td><td>'+esc(r.G)+'</td><td>'+esc(r.H)+'</td>'
+      +'<td>'+esc(r.I)+'</td><td>'+esc(r.J)+'</td>'
+      +'<td>'+(first?('<button class="btn btn-ghost btn-sm" data-mv="up" data-i="'+r.groupIdx+'">'+ICONS.up+'</button> '
+        +'<button class="btn btn-ghost btn-sm" data-mv="down" data-i="'+r.groupIdx+'">'+ICONS.down+'</button>'):'')+'</td>'
+      +'</tr>';
+  });
+  $('prevTbl').innerHTML=html+'</tbody>';
+  $('prevTbl').querySelectorAll('[data-mv]').forEach(b=>{
+    b.addEventListener('click',()=>moveStyle(parseInt(b.dataset.i,10),b.dataset.mv==='up'?-1:1));
+  });
+}
+const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+function moveStyle(idx,dir){
+  const gs=RESULT.groups;
+  const pos=gs.findIndex(g=>g.idx===idx);
+  const to=pos+dir;
+  if(pos<0||to<0||to>=gs.length)return;
+  const t=gs[pos]; gs[pos]=gs[to]; gs[to]=t;
+  rebuild();
+}
+function rebuild(){
+  const built=buildRows(RESULT.groups);
+  RESULT.rows=built.rows;
+  RESULT.unknown=built.unknown;
+  RESULT.images.forEach(im=>{
+    const g=RESULT.groups.find(g=>g.style===im.style);
+    im.rowStart=g?g.rowStart:0; im.rowEnd=g?g.rowEnd:0;
+  });
+  renderAll();
+}
+function renderAll(){
+  $('resultCard').classList.remove('hidden');
+  $('outputCard').classList.remove('hidden');
+  $('resultSub').textContent=RESULT.fileCount+' 份 PDF';
+  const uniq=[];
+  RESULT.unknown.forEach(u=>{ if(!uniq.some(x=>x.kind===u.kind&&x.key===u.key))uniq.push(u); });
+  $('stats').innerHTML=
+    statTile(ICONS.file,'PDF 份數',RESULT.fileCount)
+    +statTile(ICONS.layers,'型体組數',RESULT.groups.length)
+    +statTile(ICONS.rows,'資料列數',RESULT.rows.length)
+    +statTile(ICONS.image,'鞋圖張數',RESULT.images.length)
+    +statTile(ICONS.alert,'未收錄詞條',uniq.length);
+
+  let warn='';
+  if(uniq.length){
+    warn+='<div class="note note-warn"><b>對照表裡還沒有的詞條（已填英文，可在上面第 2 區補中文）</b><ul>'
+      +uniq.map(u=>'<li>['+u.kind+'] '+esc(u.key)+(u.guess?('　→ 依 Material Type 推測為「'+u.guess+'」，請確認'):'')+'</li>').join('')
+      +'</ul></div>';
+  }
+  if(RESULT.warns.length){
+    warn+='<div class="note note-warn"><b>需要人工確認</b><ul>'
+      +RESULT.warns.map(w=>'<li>'+esc(w)+'</li>').join('')+'</ul></div>';
+  }
+  warn+='<div class="note note-info">D 工厂型体、R 总数量、S 接單日、T 要求完成日，以及 K~Q、U/V/W 這些進度追蹤欄，'
+    +'PDF 裡沒有這些資料，一律留空給人工補——工具不會塞預設值。</div>';
+  $('warnBox').innerHTML=warn;
+  renderPreview();
+
+  const fn=outputFileName(RESULT.season);
+  $('outName').textContent=fn;
+  $('outSub').textContent='Excel 活頁簿 · '+RESULT.rows.length+' 個資料列 · '+RESULT.images.length+' 張鞋圖';
+  $('outTime').textContent=new Date().toLocaleTimeString('zh-TW',{hour12:false});
+  reportDirtyState();
+}
+async function doDownload(){
+  const btn=$('outDl'); btn.disabled=true;
+  try{
+    const images=RESULT.images.map(im=>{
+      const mid=im.rowStart+Math.floor((im.rowEnd-im.rowStart)/2);
+      return {blob:im.blob,w:im.w,h:im.h,row:4+mid};   // 資料列從第 4 列開始
+    });
+    const blob=await buildXlsxBlob(RESULT.rows,images);
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);
+    a.download=outputFileName(RESULT.season);
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  }catch(e){
+    alert('產生 xlsx 失敗：'+e.message);
+    console.error(e);
+  }finally{ btn.disabled=false; }
+}
+
+/* ===== 對照表 UI ===== */
+function loadDict(){
+  try{
+    const s=localStorage.getItem(DICT_KEY);
+    if(s){const d=JSON.parse(s);if(d&&d.materials&&d.colors)return d;}
+  }catch(e){}
+  return JSON.parse(JSON.stringify(DICT_DEFAULT));
+}
+function saveDict(){
+  try{ localStorage.setItem(DICT_KEY,JSON.stringify(DICT)); }catch(e){}
+}
+const DICT_META=[
+  ['materials','dictMat','matSub','toggleMatEdit','matFinishEdit'],
+  ['colors','dictCol','colSub','toggleColEdit','colFinishEdit']
+];
+// 新增列用的暫時 key：一次按 [+] 好幾下也不會互相覆蓋（一般字串 key 都會撞名，物件不能有兩個
+// 一樣的 key）。使用者填了英文名稱後，沿用既有的改名機制（.k 的 change）自然換成真正的 key；
+// 完成修改時如果還留著沒填的暫時列，直接捨棄，不塞空白/假資料進 DICT。
+const NEW_KEY_PREFIX='__NEWROW__';
+let dictNewSeq=0;
+function renderDictEditor(){
+  DICT_META.forEach(([kind,elId,subId,toggleId,finishId])=>{
+    const box=$(elId);
+    const unlocked=dictUnlocked[kind];
+    const src=unlocked?dictDraft[kind]:DICT[kind];
+    box.classList.toggle('unlocked',unlocked);
+    const ro=unlocked?'':'readonly';
+    box.innerHTML=Object.keys(src).map((k,i)=>
+      '<div class="dict-row" data-key="'+esc(k)+'">'
+      +'<span class="idx">'+(i+1)+'</span>'
+      +'<input class="k" value="'+(k.indexOf(NEW_KEY_PREFIX)===0?'':esc(k))+'" placeholder="英文" '+ro+'>'
+      +'<input class="z" value="'+esc(src[k])+'" placeholder="中文（可留空）" '+ro+'>'
+      +'<button class="del" title="刪除">'+ICONS.x+'</button></div>').join('')
+      +(unlocked?'<div class="dict-add-row" id="'+elId+'Add" title="新增一筆">'+ICONS.plus+'</div>':'');
+    box.querySelectorAll('.dict-row').forEach(row=>{
+      const oldKey=row.dataset.key;
+      row.querySelector('.k').addEventListener('change',e=>{
+        const nv=e.target.value.trim();
+        if(!nv)return;
+        // 跟 dictFind() 用同一套比對規則（忽略大小寫、忽略空白），不然畫面上看起來是兩筆不同的
+        // 詞條，PDF 解析查表時卻會被當成同一筆——用「靜默覆蓋掉其中一筆」擋，不要讓人沒發現
+        const squash=s=>s.replace(/\s+/g,'').toLowerCase();
+        const dupKey=Object.keys(src).find(k=>k!==oldKey&&squash(k)===squash(nv));
+        if(dupKey){
+          alert('「'+nv+'」跟清單裡已有的「'+dupKey+'」重複（比對時忽略大小寫與空白），請改用不同的英文名稱，或刪除其中一筆再改。');
+          e.target.value=oldKey.indexOf(NEW_KEY_PREFIX)===0?'':oldKey;
+          return;
+        }
+        const val=src[oldKey];
+        delete src[oldKey];
+        src[nv]=val;
+        renderDictEditor();
+      });
+      row.querySelector('.z').addEventListener('change',e=>{
+        src[oldKey]=e.target.value.trim();
+      });
+      row.querySelector('.del').addEventListener('click',()=>{
+        delete src[oldKey];renderDictEditor();
+      });
+    });
+    if(unlocked){
+      $(elId+'Add').addEventListener('click',()=>{
+        dictNewSeq++;
+        dictDraft[kind][NEW_KEY_PREFIX+dictNewSeq]='';
+        renderDictEditor();
+      });
+    }
+    const realCount=Object.keys(src).filter(k=>k.indexOf(NEW_KEY_PREFIX)!==0).length;
+    $(subId).innerHTML=realCount+' 筆'+(unlocked?' <span class="dict-sub-note">（編輯中，尚未儲存）</span>':'');
+    $(toggleId).textContent=unlocked?'取消修改':'修改清單';
+    $(finishId).classList.toggle('hidden',!unlocked);
+  });
+  saveDict();
+}
+// 進入編輯：對 DICT[kind] 拍一份快照當草稿，之後的編輯只動草稿
+function enterDictEdit(kind){
+  if(dictUnlocked[kind])return;
+  dictDraft[kind]=JSON.parse(JSON.stringify(DICT[kind]));
+  dictUnlocked[kind]=true;
+  renderDictEditor();
+}
+// 完成修改：捨棄還沒填英文名稱的暫時列（按過 [+] 但沒填），其餘草稿寫回 DICT、存檔
+function finishDictEdit(kind){
+  const clean={};
+  Object.keys(dictDraft[kind]).forEach(k=>{
+    if(!k||k.indexOf(NEW_KEY_PREFIX)===0)return;
+    clean[k]=dictDraft[kind][k];
+  });
+  DICT[kind]=clean;
+  dictDraft[kind]=null;
+  dictUnlocked[kind]=false;
+  saveDict();
+  renderDictEditor();
+  if(RESULT)rebuild();
+}
+// 取消修改：草稿內容如果跟原本不一樣，跳出確認才丟棄，避免手滑白改一輪
+function cancelDictEdit(kind){
+  const changed=JSON.stringify(dictDraft[kind])!==JSON.stringify(DICT[kind]);
+  if(changed&&!confirm('這一輪的修改還沒有按「完成修改」儲存，離開後這些變動不會保留，確定要放棄嗎？'))return;
+  dictDraft[kind]=null;
+  dictUnlocked[kind]=false;
+  renderDictEditor();
+}
+// 材質／顏色分開匯出匯入，各自獨立一份 JSON，不用整包一起搬
+const DICT_LABEL={materials:'材質',colors:'顏色'};
+function exportDictKind(kind){
+  const data={schema:'chanty-sample-master-list-dict',version:1,kind:kind};
+  data[kind]=DICT[kind];
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='對照表_'+DICT_LABEL[kind]+'_'+new Date().toISOString().slice(0,10)+'.json';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+function importDictKind(kind,file){
+  const fr=new FileReader();
+  fr.onload=()=>{
+    try{
+      const d=JSON.parse(fr.result);
+      if(!d[kind])throw new Error('這份 JSON 裡沒有 '+kind+' 資料');
+      DICT[kind]=d[kind];
+      dictUnlocked[kind]=false;dictDraft[kind]=null;   // 匯入等於整批取代，進行中的編輯一併作廢
+      saveDict();renderDictEditor();
+      if(RESULT)rebuild();
+    }catch(e){ alert('匯入失敗：'+e.message); }
+  };
+  fr.readAsText(file);
+}
+function resetDictKind(kind){
+  DICT[kind]=JSON.parse(JSON.stringify(DICT_DEFAULT[kind]));
+  dictUnlocked[kind]=false;dictDraft[kind]=null;
+  saveDict();renderDictEditor();
+  if(RESULT)rebuild();
+}
+
+/* ===== 被入口頁 iframe 嵌入時回報「有沒有未完成的操作」 ===== */
+function reportDirtyState(){
+  if(window.parent===window)return;
+  const dirty=pdfQueue.length>0||!!RESULT;
+  if(dirty===lastDirty)return;
+  lastDirty=dirty;
+  window.parent.postMessage({channel:'chanty-portal',type:'dirty',value:dirty},'*');
+}
+
+/* ===== 綁定 ===== */
+$('dropIcon').innerHTML=ICONS.upload;
+$('runIcon').innerHTML=ICONS.play;
+// 清空已選／開始處理兩顆鈕尺寸要一樣，以文字+icon天然比較寬的那顆（開始處理）為準，
+// 不是自己猜一個 px 數字寫死
+(function(){
+  const a=$('clearBtn'),b=$('runBtn');
+  const w=Math.max(a.getBoundingClientRect().width,b.getBoundingClientRect().width);
+  a.style.width=w+'px'; b.style.width=w+'px';
+})();
+$('outIcon').innerHTML=ICONS.doc;
+$('outDl').innerHTML=ICONS.download;
+$('badgeDot').innerHTML=ICONS.clock;
+(function(){
+  const online=location.protocol==='http:'||location.protocol==='https:';
+  $('badgeText').textContent=online?'線上版 · Online':'離線版 · Offline';
+  const dl=$('offlineDl');
+  if(online){ dl.style.display='inline-flex'; dl.innerHTML=ICONS.download+'<span>下載離線版</span>'; }
+})();
+
+$('drop').addEventListener('click',()=>$('fileInput').click());
+$('drop').addEventListener('dragover',e=>{e.preventDefault();$('drop').classList.add('over');});
+$('drop').addEventListener('dragleave',()=>$('drop').classList.remove('over'));
+$('drop').addEventListener('drop',e=>{
+  e.preventDefault();$('drop').classList.remove('over');
+  addFiles(Array.from(e.dataTransfer.files||[]));
+});
+$('fileInput').addEventListener('change',e=>{addFiles(Array.from(e.target.files||[]));e.target.value='';});
+function addFiles(fs){
+  const pdfs=fs.filter(f=>/\.pdf$/i.test(f.name));
+  pdfQueue=pdfQueue.concat(pdfs);
+  updateQueueUI();
+}
+$('clearBtn').addEventListener('click',()=>{pdfQueue=[];updateQueueUI();});
+$('runBtn').addEventListener('click',async()=>{
+  if(!pdfQueue.length){
+    $('runNote').innerHTML='<div class="note note-warn">請先選擇 BOM PDF，再按「開始處理」。</div>';
+    return;
+  }
+  const btn=$('runBtn');btn.disabled=true;   // 這裡的 disabled 是「處理中防止重複送出」，不是「沒檔案」
+  $('runNote').innerHTML='<div class="note note-info">處理中…（'+pdfQueue.length+' 份 PDF，含鞋圖擷取，請稍候）</div>';
+  try{
+    RESULT=await handlePdfFiles(pdfQueue);
+    $('runNote').innerHTML='';
+    renderAll();
+  }catch(e){
+    $('runNote').innerHTML='<div class="note note-warn">處理失敗：'+esc(e.message)+'</div>';
+    console.error(e);
+  }finally{ btn.disabled=false; }
+});
+$('outDl').addEventListener('click',doDownload);
+$('toggleMatEdit').addEventListener('click',()=>{dictUnlocked.materials?cancelDictEdit('materials'):enterDictEdit('materials');});
+$('toggleColEdit').addEventListener('click',()=>{dictUnlocked.colors?cancelDictEdit('colors'):enterDictEdit('colors');});
+$('matFinishEdit').addEventListener('click',()=>finishDictEdit('materials'));
+$('colFinishEdit').addEventListener('click',()=>finishDictEdit('colors'));
+$('exportMat').addEventListener('click',()=>exportDictKind('materials'));
+$('exportCol').addEventListener('click',()=>exportDictKind('colors'));
+$('importMatBtn').addEventListener('click',()=>$('importMatFile').click());
+$('importColBtn').addEventListener('click',()=>$('importColFile').click());
+$('importMatFile').addEventListener('change',e=>{ if(e.target.files[0])importDictKind('materials',e.target.files[0]); e.target.value=''; });
+$('importColFile').addEventListener('change',e=>{ if(e.target.files[0])importDictKind('colors',e.target.files[0]); e.target.value=''; });
+$('resetMat').addEventListener('click',()=>resetDictKind('materials'));
+$('resetCol').addEventListener('click',()=>resetDictKind('colors'));
+
+renderDictEditor();
+updateQueueUI();
+</script>
+
+
+</body></html>
