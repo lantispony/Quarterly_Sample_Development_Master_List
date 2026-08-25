@@ -3,7 +3,9 @@
 > 版本號規則、命名規則、CSS Design Token、版本標籤格式、線上+離線雙軌部署等跨專案通用規範，
 > 見 `D:\AI\personal_engineering_standards.md`，本文件只寫這個專案特有的東西。
 
-**目前狀態：`1.0.11` 已實作完成並用 34 份真實 PDF 端到端驗證通過（2026-08-19）。**
+**目前狀態：`1.2.0` 已實作完成，34 份真實 PDF＋3 份真實 ANNI Excel 都端到端驗證通過（2026-08-19）。**
+**`1.2.0` 起不分公司統一用同一份模板**（業務提供、取代原本 PDF／Excel 各自專用的兩份），
+細節見第 4 節「統一模板」跟第 7 節版本歷史。
 規格見 `樣品總表自動填表_規格書.md`。第 2 節的函式名稱已對照實際程式碼校正過。
 
 **驗證方式（要重跑時照這個做）**：開發機沒有 Python/Node，`file://` 也沒辦法把檔案送進上傳流程，
@@ -26,17 +28,46 @@ Excel 開檔時直接報 `COMException`／`無法取得類別 Workbooks 的 Open
 
 ## 1. 專案速覽（30 秒版）
 
-單檔 HTML 離線工具，給彰帝制鞋內部使用：把客人（Caleres / Naturalizer）的一批
-**Tech Pack BOM PDF**（`ProductSpec_*.pdf`）讀進來，用 pdf.js 座標式解析抓出款號、
-客人號碼、楦頭號、鞋面材料、顏色、鞋圖，**以使用者現有的空白 xlsx 模板為底、用 JSZip
-注入資料列與圖片**，輸出一份「季度開發銷樣樣品總表」，檔名
-`{客戶名}_{季度}_{年份}_开发_销样樣品總表.xlsx`。
+單檔 HTML 離線工具，給彰帝制鞋內部使用。支援兩條輸入路線，**同一個上傳區依副檔名自動判斷、
+共用畫面，不支援同批混搭**（業務確認不會混）：
 
-**這個工具只填 PDF 裡真的有的欄位**：自動 7 欄（A 序號 / B 品牌季節 / C 客人型体 /
-E 鞋圖 / F 客人 / I 鞋面材料 / J 顏色）＋半自動 2 欄（G 楦頭號 / H 大底号，號碼自動、
-新楦旧楦前綴人工，業務確認工具不判定）。其餘 14 欄（D 工厂型体、R 数量、S/T 日期、K~Q 與 U/V/W 進度追蹤欄）
-PDF 裡沒有，一律留空給人工補。這條界線是刻意的，不是功能不全——見規格書第 10 節
-「不要做的事」第一條。
+1. **PDF 路線**（Caleres / Naturalizer）：一批 **Tech Pack BOM PDF**（`ProductSpec_*.pdf`），
+   用 pdf.js 座標式解析抓出款號、客人號碼、楦頭號、鞋面材料、顏色、鞋圖，**同型体多份 PDF 會
+   合併成一組**（多配色分列、共用序號）
+2. **Excel 路線**（Nordstrom ANNI，`1.1.0` 新增）：一批 **Tech Pack Excel**（label:value 逐列
+   表單，一個檔案可能含多個可見頁籤，每個頁籤獨立一列、**不分組**），從 `BRAND:`／`SEASON:`／
+   `CONSTRUCTION NAME:`／`PROTO/PATTERN REF:`／`UPPER SECTION`／`BRAND COLORWAY DESC:` 這些
+   label 抓資料，鞋圖是頁籤裡的內嵌圖片（OPC 關聯鏈解出來，不是像 PDF 那樣抓 bounding box）
+
+兩條路線都是**以使用者現有的空白 xlsx 模板為底、用 JSZip 注入資料列與圖片**。`1.1.0` 時
+PDF／Excel 各自一份專用模板（欄位配置不同）；**`1.2.0` 起業務統一提供一份模板給兩條路線共用**
+（`開發销样樣品總表模板.xlsx`），欄位配置變成 A~X 24 欄（比 PDF 舊模板多一欄「楦底型體名」、
+比兩份舊模板都多一欄「实际完成日」，拿掉了 PDF 舊模板的「客人」欄）。舊的兩份模板業務要求
+先保留（`TEMPLATE_B64`／`TEMPLATE_B64_XLSX` 常數＋對應的空白表單檔案都還在，只是不再被
+`xlsxBuildOpts()` 呼叫到），之後如果要切回分開的模板，改 `xlsxBuildOpts()` 就好。
+`buildXlsxBlob()`／`injectRows()` 一律吃 `opts`（`template`／`firstRow`／`templateDataRows`／
+`anchor`／`cols`／`qtyCol`／`title`）動態決定要用哪一套、輸出到哪個欄位——見第 4 節。
+
+**表頭標題自動填入**（`1.2.0` 新增）：模板 A1 那格「（各品牌/季節全稱） 開發销样樣品總表」的
+變數部分，PDF 用 `sn.customer+' '+sn.season+' '+sn.year`（不含品牌線，例：
+`Naturalizer Spring2 2027`）；Excel 用 `BRAND:` + 現拆 `SEASON:` 的季節/年份（例：
+`NORDSTROM FALL1 2027`）。兩邊都靠 `SEASON_WORD_MAP` 把常見縮寫（`SP`/`FA`/`WI`...）展開成
+全名——**業務定案標題一律用全名，不管來源是不是縮寫**，這條跟 B 欄／檔名各自的縮寫慣例
+互不影響。見第 4 節 `sheetTitleVar()`。
+
+**PDF 輸出檔名**：`{客戶名}_{季度}_{年份}_开发_销样樣品總表.xlsx`。
+**Excel 輸出檔名**（`outputFileNameXlsx()`，還沒跟業務討論過命名規則，先用合理預設）：
+第一列 B 欄（品牌/季節組字串）+ `_新開發樣品總表.xlsx`。
+
+**這個工具只填 PDF 裡真的有的欄位**（`1.2.0` 統一模板欄位字母，PDF 路線）：自動 6 欄
+（A 序號 / B 品牌季節 / D 客人型体 / F 鞋圖 / I 鞋面材料 / J 顏色）＋半自動 2 欄
+（G 楦頭號 / H 大底号，號碼自動、新楦旧楦前綴人工，業務確認工具不判定）。
+**C 楦底型體名、E 工厂型体這兩欄 PDF 完全沒有對應資料，一律留空**（`1.1.0` 之前 PDF 沒有
+「客人」以外的留空欄，`1.2.0` 換成統一模板後多了 C 這個新留空欄、少了「客人」這欄——PDF
+的客人號碼現在沒地方放，業務確認直接不寫、交給人工）。其餘 K~X 進度追蹤欄（試版情况／
+纸板扫描情况／面料情况／內里情况／辅料／底料／总数量／接單日／要求完成日／实际完成日／
+负责师傅／備注）PDF 裡沒有，一律留空給人工補。這條界線是刻意的，不是功能不全——見規格書
+第 10 節「不要做的事」第一條。
 
 不需要伺服器、不需要安裝，檔案全程只在使用者瀏覽器本機處理。外部函式庫（pdf.js、JSZip）
 走 CDN，跟 `Material_Consolidation` 一致。
@@ -77,12 +108,31 @@ PDF 座標文字擷取（`extractPdfItems()`/`groupRows()`）、換行判斷（`
 | 材質／顏色各自的匯出匯入還原預設值（單一 kind 的 JSON，不是兩個一起） | `exportDictKind()`、`importDictKind()`、`resetDictKind()`、`DICT_LABEL` |
 | 鞋圖擷取（第一頁面積最大的圖） | `extractSketch()` |
 | 鞋圖裁切（去白邊、切掉左上角客人號碼） | `cropSketch()`、`SKETCH_CROP_TOP` 常數 |
-| **輸出 xlsx（模板注入）** | `buildXlsxBlob()` |
-| ↳ 資料列寫進 `sheet1.xml` | `injectRows()`、`cellXml()` |
-| ↳ **共用欄位合併儲存格**（A/B/E/F/G/H 整組共用；C／I 依儲存格是否留白細分連續段；J 顏色一律不合併，業務確認過會讓使用者誤以為顏色相同） | `computeMerges()`、`MERGE_GROUP_COLS`／`MERGE_RUN_COLS` 常數，`injectRows()` 裡插入 `<mergeCells>` 那段 |
-| ↳ 圖片寫進 `xl/media` + `drawing1.xml` 錨定 | `injectDrawings()`、`ANCHOR` 常數 |
+| **輸出 xlsx（模板注入，PDF／Excel 兩條路線共用同一套）** | `buildXlsxBlob(rows,images,opts)` |
+| ↳ 資料列寫進 `sheet1.xml`（`opts.firstRow`／`opts.cols` 決定起始列與欄位範圍） | `injectRows()`、`cellXml()` |
+| ↳ **逐列樣式／列高動態讀模板**（統一模板每欄甚至每列都不同，資料超過模板原本準備的列數時循環使用同一組樣式，不是憑空套一個值） | `extractRowStyleMap()`、`extractRowHeight()` |
+| ↳ **共用欄位合併儲存格**（A/B/F/G/H 整組共用；D／I 依儲存格是否留白細分連續段；J 顏色一律不合併，業務確認過會讓使用者誤以為顏色相同。Excel 路線每列都獨立成組，所以這段邏輯天然不會產生任何合併，不用另外分支） | `computeMerges()`、`MERGE_GROUP_COLS`／`MERGE_RUN_COLS` 常數，`injectRows()` 裡插入 `<mergeCells>` 那段 |
+| ↳ **模板原本綁在「總計列」固定列號的合併**（統一模板的 `A21:B21`／`C21:R21`／`T21:X21`）跟著總計列新位置平移，不然資料列數一多、總計列往下移，這幾個合併會套錯到資料列上 | `injectRows()` 裡 `shift`／`keptRefs` 那段 |
+| ↳ **總計量欄的 SUM 公式**（統一模板是 S 欄，不是舊模板的 R 欄，`opts.qtyCol` 決定）；資料筆數是 0（理論上不會發生，UI 會擋，但防呆）時公式範圍會頭尾顛倒（`SUM(S5:S4)`），要跳過不寫公式 | `injectRows()` 裡 `qtyCol`／`if(c===qtyCol&&rows.length)` 那段 |
+| ↳ **表頭標題自動填入**（A1「（各品牌/季節全稱）...」的變數部分整格改寫成純文字） | `injectRows()` 裡 `opts.title` 那段、`sheetTitleVar()`、`parseSeasonForTitle()`、`SEASON_WORD_MAP`／`normalizeSeasonWord()` |
+| ↳ 圖片寫進 `xl/media` + `drawing1.xml` 錨定（`opts.anchor` 決定錨定欄／列高／圖片上限尺寸） | `injectDrawings(images,anchor)`、`ANCHOR_V2`（統一模板，F 欄）；`ANCHOR`／`ANCHOR_XLSX` 是舊兩份模板的，保留但不再使用 |
+| ↳ **移除 `xl/calcChain.xml`**（連同 `[Content_Types].xml`／`workbook.xml.rels` 裡的引用）——這個檔案記著模板原本的公式儲存格位置，資料列數一變、公式被搬到新的總計列位置後，calcChain 沒跟著更新就會跟實際內容兜不起來，**Excel 開檔時直接拒開、錯誤訊息完全看不出原因**，詳見第 6 節技術債紀錄 | `buildXlsxBlob()` 裡 `zip.remove('xl/calcChain.xml')` 那段 |
+| ↳ 列印範圍的具名範圍要跟著資料列數更新，欄位到哪個字母不同模板不一樣，正則要用 `[A-Z]+` 通用比對，不要寫死某個字母 | `buildXlsxBlob()` 裡 `wb.replace(...)` 那段 |
 | ↳ 送出前擋下不合法的 XML（漏收尾標籤那類） | `assertXml()` |
-| 內嵌的空白模板（base64） | `TEMPLATE_B64` 常數 |
+| 內嵌的模板（base64）：目前實際使用的統一模板＋兩份保留但不使用的舊模板 | `TEMPLATE_B64_V2`（統一模板，`1.2.0` 起唯一在用的）、`TEMPLATE_B64`（Naturalizer 舊模板）、`TEMPLATE_B64_XLSX`（ANNI 舊模板），對應 `COLS`／`COLS_V2` 兩組欄位陣列 |
+| **Excel BOM 解析**（label:value 逐列表單，label 在 A 欄、值在 B 欄，一份 Excel 可能含多個可見頁籤，靠「是否隱藏」跳過 `DROP DOWNS`／`MERCH HIERARCHY` 參考頁籤，不是靠名稱比對） | `handleXlsxFiles()`（對應 `handlePdfFiles()`，回傳同形狀的 `{kind:'xlsx',rows,images,unknown,warns,fileCount}`） |
+| ↳ 讀 workbook／頁籤清單／共用字串表 | `loadXlsxWorkbook()`、`parseXlsxSharedStrings()` |
+| ↳ 頁籤內容攤平成 `grid[列號][欄字母]=文字` | `parseSheetGrid()`、`cellRefCol()` |
+| ↳ 用 label 找值（label 列號會因為部位行數不同而位移，不能用固定列號，跟 PDF 的 `parseSpecHeader()` 精神一致） | `findLabelRow()`、`findLabelValue()` |
+| ↳ 只抓 `UPPER SECTION` 底下 `UPPER N:` 開頭的行（拉鍊五金等其他部位不算，業務定案只看 upper），值尾端 `_顏色` 補述會被去掉（顏色另外從 `BRAND COLORWAY DESC` 取，避免重複跟查表查不到） | `extractUpperFaces()` |
+| ↳ 逐頁籤組出一列資料（B 欄＝`BRAND:` + `SEASON:` 括號內容；順帶存 `_brand`／`_seasonRaw` 兩個不寫進任何欄位、只給表頭標題用的隱藏屬性） | `parseXlsxSheetData()` |
+| ↳ 頁籤右上角鞋圖擷取（頁籤→頁籤 `_rels`→`drawingN.xml`→`blip` 的 `r:embed`→drawing 的 `_rels`→`xl/media`，OPC 關聯鏈逐層解開） | `extractXlsxSketchForSheet()` |
+| ↳ 鞋圖裁切（只去白邊/透明邊，**不套用** PDF 那邊「切掉最上面 20%」的客人號碼裁切規則——這批 ANNI 樣本圖片沒有號碼疊在圖上，客人換版型時要重新確認） | `cropXlsxSketch()`、`blobToCanvas()` |
+| 上傳區依副檔名判斷這批要走 PDF 還是 Excel（業務確認不會同批混搭，看佇列第一個檔案的副檔名就夠） | `fileQueue`（原 `pdfQueue`）、`queueKind()` |
+| PDF／Excel 兩條路線的輸出 opts（模板／起始列／模板原本列數／圖片錨定規格／欄位陣列／總計量欄／表頭標題）統一在這裡決定，`buildXlsxBlob()`／`doDownload()` 都靠它、不要各自判斷 `RESULT.kind`。`1.2.0` 起兩條路線回傳的 opts 完全一樣（都指向統一模板） | `xlsxBuildOpts()` |
+| Excel 路線的輸出檔名（還沒跟業務討論過命名規則，先用合理預設） | `outputFileNameXlsx()` |
+| **季節縮寫展開成全名**（`SP`→`Spring`、`FA`/`FL`/`AU`→`Fall` 等，大小寫跟著來源字串風格套） | `SEASON_WORD_MAP` 常數、`normalizeSeasonWord()`、`matchSeasonCase()`——`parseSeasonName()`（PDF）跟 `parseSeasonForTitle()`（Excel）共用這組 |
+| Excel 的 `SEASON:` 原始值（空白分隔 token，跟 PDF 已經黏成一個 token 的 `Spring2` 不一樣）拆出季節字／季次數字／年份，年份 2 碼展開成 20xx | `parseSeasonForTitle()` |
 | 畫面預覽表格 | `renderPreview()` |
 | 上傳/佇列/開始處理/清空已選 | `pdfQueue`、`updateQueueUI()`、`runBtn`/`clearBtn` |
 | 卡片1按鈕列（清空已選貼左、開始處理貼右，整排橫跨三張卡片的寬度、在卡片外面） | `.btnrow-split`、`.card1-actions`（跟 `.cards-row` 同一層的 sibling，不是塞進卡片1裡面，見第 6 節「滿版上傳區」教訓） |
@@ -113,12 +163,23 @@ PDF 座標文字擷取（`extractPdfItems()`/`groupRows()`）、換行判斷（`
 CLAUDE.md                        本文件
 樣品總表自動填表_規格書.md         規格書（已定案，實作的唯一依據）
 對照表_v1_預設值.json             中英對照表預設值（25 材質 / 30 顏色），也是匯出匯入格式
-匯入用BOM表資料/NAT BOM表資料/     34 份客人 Tech Pack PDF（回歸驗證樣本）
-參考用完成表單/                    人工填好的當期總表（工作表 7.4），I/J 欄比對基準
-輸出用空白表單/                    空白模板 xlsx（14,950 bytes），要 base64 內嵌進工具
+匯入用BOM表資料/NAT BOM表資料/     34 份客人 Tech Pack PDF（回歸驗證樣本，Naturalizer）
+匯入用BOM表資料/ANNI/              3 份客人 Tech Pack Excel（回歸驗證樣本，Nordstrom ANNI，
+                                  `GLENN 6.6.26.xlsx` 一個檔案含 2 個可見頁籤）
+參考用完成表單/                    人工填好的當期總表（工作表 7.4），I/J 欄比對基準（PDF 路線）；
+                                  ANNI 那份參考表單裡有些欄位（工厂型体／楦頭號等）是業務手動填的，
+                                  原始 Excel 裡沒有對應資料，不能當工具自動抓取的比對基準
+輸出用空白表單/                    三份空白模板 xlsx，都 base64 內嵌進工具，但只有第一份實際在用：
+                                  `開發销样樣品總表模板.xlsx`（11,497 bytes，`1.2.0` 起業務提供、
+                                  不分公司統一用這份，PDF／Excel 兩條路線都輸出到這裡，抽取時
+                                  清掉了 WPS 編輯軟體殘留 metadata）；
+                                  Naturalizer 那份（14,950 bytes，`1.1.0` 之前 PDF 路線專用，
+                                  業務要求保留但已不再使用）；
+                                  `Nordstrom_ANNI_2027_新開發樣品總表模板.xlsx`（10,206 bytes，
+                                  `1.1.0` 時 Excel 路線專用，同樣保留但已不再使用）
 NAT BOM表資料.rar                  PDF 原始壓縮檔（客人提供的原件）
 
-Quarterly_Sample_Master_List_ver_1_0_11.html  單一交付檔案（HTML/CSS/JS + base64 模板全部在裡面）
+Quarterly_Sample_Master_List_ver_1_2_0.html  單一交付檔案（HTML/CSS/JS + 三份 base64 模板全部在裡面）
 verify_local_server.ps1                       驗收用的本機靜態伺服器（見上方「驗證方式」）
 index.html                                    跟上面逐位元組相同，線上版入口
 VERSION                                       單一版本來源（純文字）
@@ -184,6 +245,29 @@ C／I 依連續段合併、J 不合併，範圍跟業務提供的人工參考表
 `buildXlsxBlob()` 繞過 `doDownload()` 時忘記先算 `im.row`，产生 `<xdr:row>-1</xdr:row>`
 讓 Excel 直接拒開、錯誤訊息完全看不出真正原因，詳見第 6 節的技術債紀錄。
 
+**2026-08-19（`1.1.0` Excel 匯入路線）實測結果**：`匯入用BOM表資料/ANNI/` 的 3 份真實 Excel
+（`GAVIN`／`GLENN`／`HOLLEY`，`GLENN` 含 2 個可見頁籤）全跑 → **4 列 / 4 張鞋圖 / 零警告**，
+`handleXlsxFiles()` 抓到的 B/C/D/I/J 欄內容跟原始 Excel 逐欄核對一致（`unknown[]` 正確列出
+8 筆材質/顏色查不到對照表的詞條，因為對照表目前只有 Naturalizer 那批材質，這是預期行為，
+不是 bug）。輸出的 xlsx 用 Excel COM 開啟核對：`UsedRange $A$1:$W$9`、Shapes 4 個、圖片落在
+正確列（top 值隨列遞增）、`<mergeCells>` 保留模板原本 26 個（含總計列的 `A9:B9`／`C9:Q9`／
+`S9:W9`，因為資料剛好 4 列填滿模板原本準備的範圍、`shift=0`，沒有移位的情況還沒被這批樣本
+實測到）、總計列 A9/R9 樣式正確沿用模板原本的 `s="36"`/`s="26"`（不是套 PDF 那邊寫死的
+`s="11"`）。**驗證過程中卡過一次跟本次功能無關的環境問題**：業務自己的 Excel 開著這三份
+檔案（獨佔鎖定），本機驗證伺服器讀不到檔案，等業務關掉視窗後才能繼續——這不是工具的 bug，
+只是本機驗證方式的已知限制，記錄下來提醒之後重跑驗證前先確認樣本檔案沒有被其他程式開著。
+
+**2026-08-19（`1.2.0` 統一模板）實測結果**：同一批 34 份 PDF＋3 份 ANNI Excel 都在切到
+`開發销样樣品總表模板.xlsx` 後重跑一次。PDF：11 組 / 48 列 / 11 張鞋圖 / 零警告，輸出的 xlsx
+`UsedRange $A$1:$X$53`、Shapes 11 個、A1 標題正確顯示 `Naturalizer Spring2 2027 開發销样樣品總表`、
+D 欄（原本的客人型体，欄位挪位後）內容正確、总数量公式正確落在 `S53` 欄
+（`=SUM(S5:S52)`，不是舊模板的 R 欄）。Excel：4 列 / 4 張鞋圖 / 零警告，`UsedRange $A$1:$X$9`、
+Shapes 4 個、A1 標題正確顯示 `NORDSTROM FALL1 2027 開發销样樣品總表`（`SEASON:` 原始值
+`FALL 1 27 (NORD ANNI)` 正確拆出季節字/季次/年份並展開 20xx）、`<mergeCells>` 保留模板原本
+27 個（22 個表頭合併＋2 個標題合併＋3 個總計列合併，因為資料剛好 4 列、總計列從模板原始的
+21 移到 9，`shift=-12` 負值平移也驗證過沒問題）。**這輪測試中途踩到 calcChain.xml 那個嚴重
+潛在 bug（見第 6 節），排查花了不少來回**，修掉後兩條路線都能正常用 Excel COM 開啟。
+
 **跟參考表單對不上的地方，全部確認過原因，工具這邊都是對的**：
 1. **四組對照表衝突**（Beige Multi、Poppy Punch、Navy Knot、Alabaster Dove）——刻意的裁決，見規格書 8.2
 2. **BARBRA 組的款號位置**：`618902` 這份 PDF 有兩個 colorway，所以工具把第二列的 C 欄留空、
@@ -201,6 +285,29 @@ C／I 依連續段合併、J 不合併，範圍跟業務提供的人工參考表
 
 實作前就知道的部分（實作後要補上真正踩到的）：
 
+- **`xl/calcChain.xml` 記著模板原始的公式儲存格位置，模板注入類工具搬動公式位置後沒清掉會讓
+  Excel 直接拒開、錯誤訊息完全看不出原因**（`1.2.0` 開發時踩到的重大坑，花了很長時間排查）：
+  統一模板的「总数量」欄公式原本在 `S21`，`calcChain.xml` 記著 `<c r="S21".../>`；工具依實際
+  資料筆數把公式搬到新的總計列位置（例如 4 筆資料時搬到 `S9`）後，`calcChain.xml` 還是指著
+  舊的 `S21`——這個不一致 Excel COM 開檔時直接報 `COMException`／
+  `無法取得類別 Workbooks 的 Open 屬性`，**現象排查時完全看不出跟 calcChain 有關**：
+  JSZip／`DOMParser` 對每個 XML 檔案分別做語法檢查全部過關（`assertXml()` 抓不到，因為
+  calcChain 本身語法是對的，只是內容跟別的檔案對不上）、merge 範圍/欄位/樣式逐項核對也全部
+  正確，最後是「拿掉 images 測試仍然打不開」→「拿掉全部資料列也打不開」→「跟 JSZip 原封不動
+  複製模板可以打開」這樣一路二分排除，才找到差異在 calcChain。**這是「舊兩份模板一直潛在的
+  bug，只是 34 份 PDF 固定測資每次都剛好填滿到原本模板準備的列數、總計列位置沒變過」才沒被
+  抓到**——只要資料筆數跟模板原本準備的不一樣，任何模板都會踩到。修法是 `buildXlsxBlob()`
+  裡直接把 `xl/calcChain.xml` 整個移除（連同 `[Content_Types].xml`／`workbook.xml.rels` 的
+  引用），這個檔案只是效能用的計算順序快取、不是必要檔案，Excel 存檔時自己會重新生成。
+  **之後任何動到公式儲存格位置的改動，都要記得 calcChain 可能跟著失效，不要假設只改
+  `sheet1.xml` 就夠**
+- **依欄位字母做字串比對／正則的地方，欄位配置一換模板就可能悄悄失效、而且不會有任何錯誤
+  訊息**：`1.2.0` 統一模板欄位比舊模板多一欄（到 X 不是到 W），`buildXlsxBlob()` 裡更新
+  「列印範圍」具名範圍的正則原本寫死 `\$W\$`，換了新模板後這個正則完全比對不到、印表範圍
+  悄悄維持模板原始值（沒報錯，肉眼也看不出來，只有真的去印表或看具名範圍才會發現）。
+  已經改成 `[A-Z]+` 通用比對。同一批還有「总数量欄」的 SUM 公式，原本寫死欄位字母 `R`，
+  新模板這欄挪到 `S`，已經改成 `opts.qtyCol` 參數化。**任何欄位相關的硬編碼字母，只要模板
+  可能換，都要問一次「這個字母是不是應該從 opts 或模板本身讀出來」**
 - **disabled 按鈕「是不是黑色」不能只靠 `getComputedStyle()` 量 enabled 狀態，要實際截圖看 disabled 狀態**：
   `1.0.5`～`1.0.8` 期間使用者反覆反映「開始處理鈕沒有變黑色」，每次我都用 JS 把按鈕強制
   `disabled=false` 再量 `backgroundColor`，量出來確實是 `rgb(17,17,17)`（純黑），於是回報「已確認是黑色」——
@@ -281,6 +388,26 @@ C／I 依連續段合併、J 不合併，範圍跟業務提供的人工參考表
   這是已定案的取捨（主要用線上版），如果之後需要真正的離線能力，要把兩個庫 base64 內嵌，
   單檔會膨脹到約 1.5~2MB
 - **沒有自動化測試**：完全依賴第 5 節的人工比對
+- **ANNI Excel 路線的格式不是最終定案**：業務回覆實際上有三條產品線會走不同的 Excel 格式，
+  之後會統一成一份格式再給。目前 `handleXlsxFiles()`／`ANNI` 模板都是照**目前唯一拿到的
+  一份格式**（`HOLLEY`/`GAVIN`/`GLENN` 三份樣本）做的，格式統一後，label 名稱、欄位配置、
+  甚至 `UPPER SECTION` 之外要不要抓其他部位，都可能要跟著改——**不要假設現在這套 label
+  比對規則是永久答案，改的時候先跟業務確認新格式範例**
+- **`ANCHOR_XLSX` 的圖片尺寸／欄位（`maxWpt:110,maxHpt:78,col:5`）是憑欄寬/列高估的起始值，
+  沒有經過使用者目視確認**：跟 PDF 那邊 `ANCHOR`（`maxWpt:92,maxHpt:42`）是逐步調出來的
+  不一樣，ANNI 這組數字只驗證過「不會超出儲存格範圍、Excel 開得起來」，沒有驗證過「業務
+  看了覺得大小合適」。第一次正式交付前應該请业务看一次實際輸出效果
+- **`outputFileNameXlsx()` 的檔名規則沒有跟業務討論過**：先用「B 欄品牌季節組字串 + 
+  `_新開發樣品總表.xlsx`」這個合理預設頂著，PDF 那邊的檔名規則當初是特地跟使用者另外
+  討論定案的（見專案速覽），Excel 這條線還沒有走過這個流程
+- **Excel 材質字串「去掉尾端 `_顏色` 補述」是只驗證過 2 個資料點的假設**（`extractUpperFaces()`
+  裡 `.replace(/\s*_[^_]*$/,'')`）：`PL-SajoSoftLeather_BROWN CAFFE`→`PL-SajoSoftLeather`、
+  `YIYIDA EMBOSS LEATHER OPTION 1_ BLACK`→`YIYIDA EMBOSS LEATHER OPTION 1` 這兩個實測案例
+  都成立，但如果材質名稱本身就含底線（不是拿來分隔顏色的），這條規則會誤刪——之後拿到更多
+  真實資料要重新確認這個假設還站不站得住
+- **`injectRows()` 的合併儲存格「落在資料列範圍內的模板合併」目前直接丟棄**：兩份模板現在
+  都沒有這種情況（模板原生合併只出現在表頭區跟總計列），如果之後客人的模板資料列本身就帶
+  合併儲存格，這段邏輯要補上「跟著資料筆數平移／複製」的處理，現在寫死丟棄只是先求不出錯
 - **`git init` 之前發生過一次差點遺失整份工具的事故（已補救、已建立版本控制安全網）**：
   `1.0.10` 開發時因為版號誤判（`rm` 掉重新命名後唯一僅存的檔案）差點整份工具遺失。當下靠
   一個還開著、還沒重新整理的瀏覽器分頁，用 `document.documentElement.outerHTML` 把記憶體裡
@@ -312,13 +439,36 @@ C／I 依連續段合併、J 不合併，範圍跟業務提供的人工參考表
 **UI 來回調整期間**：版號徽章用 `X.Y.Z-draft.N`，每改一輪就跳 `N`，正式 semver 版號等
 整輪改版確認完才定案。
 
-目前版本：`1.0.11`（2026-08-19）。`1.0.0` 是首個可交付版本（PDF 解析、列骨架、多面併寫、鞋圖裁切嵌入、
+目前版本：`1.2.0`（2026-08-19）。`1.0.0` 是首個可交付版本（PDF 解析、列骨架、多面併寫、鞋圖裁切嵌入、
 模板注入輸出、對照表編輯／匯出匯入、線上離線雙軌、dirty 回報）；`1.0.1` 換掉換行判定的主訊號並修正對照表比對；`1.0.2` 依業務回饋把訊號順序定成「灰/白條紋為主、儲存格線條為輔」，並加上「只有中性灰階算訊號」的過濾；`1.0.3` 依使用者定案把多面併寫的連續寫法統一成 `面A~B：`（原本混用 `面1/2/3：`／`面1-8：`），不連續維持斜線；`1.0.4` 是 UI 微調：卡片1的「清空已選」改貼左、「開始處理」改貼右（`.btnrow-split`），不動業務邏輯；`1.0.5` 是另一輪 UI 微調：卡片標題數字改成圓圈徽章、卡片1/2 改左右並排、開始處理鈕的圖示/文字對齊與 disabled 狀態顏色修正、清空已選改成跟匯出 JSON 一樣永遠可點、對照表新增編號與鎖定/解鎖修改機制；`1.0.6` 是第三輪 UI 微調：拿掉工具標題下方的說明文字、拖拉上傳區icon/文字規格對齊 cost-aggregate-offline、材質/顏色對照表拆成兩張獨立卡片（各自的清單/修改/匯出匯入還原）、對照表的鎖定/解鎖機制改成正式的「草稿模式」（修改清單→取消修改+完成修改兩顆按鈕、取消時內容有變動要跳確認視窗）、卡片1/材質/顏色三張卡片改成同寬同高並排對齊；`1.0.7` 是第四輪 UI 微調：對照表清單改成固定顯示約 10 列（不用撐滿卡片高度）、拿掉「新增材質/顏色」獨立按鈕改成解鎖後清單最後一列的 `[+]`（可連按新增多筆，未填的在完成修改時自動丟棄）、修改清單鈕跟匯出/匯入/還原鈕互換尺寸（修改清單變一般大小、其餘三顆變小）；`1.0.8` 是第五輪 UI 微調：對照表清單改成完整看到第 10 列（`max-height 400→410px`）、五顆按鈕統一小尺寸、兩排按鈕拉開間距、清單編號改水平置中、卡片1的上傳區規格逐項對齊 cost-aggregate-offline；`1.0.9` 是第六輪 UI 微調：**修正 `開始處理` disabled 時淡成灰色看不出是黑色的問題**（改成永遠可點、永遠純黑，沒檔案時按下去用提示文字擋，不再用 disabled+變灰）、拿掉卡片標題的圓圈數字徽章只留標題、上傳區改回「內容自然高度」不撐滿卡片（配合清空已選/開始處理兩顆鈕搬到卡片外面、橫跨三張卡片寬度）、上傳區的 icon 換成跟 cost-aggregate-offline 完全一樣的上傳箭頭+托盤圖案、清空已選跟開始處理兩顆鈕改成量測後同寬；`1.0.10` 是第七輪調整：工具標題改為「每季開發銷樣樣品總表」、
 卡片1的「尚未選擇檔案」移到上傳框下方靠左對齊、卡片2/3的筆數移到清單下方靠右對齊、對照表新增/改名
 英文詞條時加上重複檢查（忽略大小寫與空白，擋下並提示、不做靜默覆蓋）；`1.0.11` 把 A/B/E/F/G/H
 （品牌季節、鞋圖、客人、楦頭號、大底号）跟 C／I（客人型体、鞋面材料）從「值只填第一列、其餘留白」
 改成真的合併儲存格＋垂直置中，J 顏色維持不合併——業務提供人工參考表單（_A 現況／_B 期望）逐格比對
-定案的合併範圍，不是自己設計的規則。全部不動 PDF 解析與換行判定邏輯，依 semver 各升一次 PATCH。
+定案的合併範圍，不是自己設計的規則，全部不動 PDF 解析與換行判定邏輯，依 semver 升一次 PATCH；
+**`1.1.0` 新增 Excel 匯入路線**（Nordstrom ANNI）：同一個上傳區依副檔名自動判斷、分開跑
+`handleXlsxFiles()`／`handlePdfFiles()` 兩套解析邏輯，共用畫面；`buildXlsxBlob()`／
+`injectRows()`／`injectDrawings()` 全部改吃 `opts` 動態決定模板／起始列／欄位範圍／圖片錨定
+規格，讓兩份完全不同版面的模板（ANNI 多一欄「楦底型體名」、少一欄「客人」、逐列逐欄樣式都不同、
+總計列固定合併儲存格要跟著平移）能共用同一套注入邏輯；新增欄位對照：C 楦底型體名＝
+`CONSTRUCTION NAME:` 原值、D 客人型体＝`PROTO/PATTERN REF:`、B 品牌季節＝`BRAND:` + `SEASON:`
+括號內容、I 鞋面材料只抓 `UPPER SECTION` 底下 `UPPER N:` 開頭的行、E 工厂型体／G 楦頭號／
+H 大底号／新舊楦判斷一律留空給人工（Excel 原始資料裡沒有，業務手填）。這是新功能不是修正，
+依 semver 升 MINOR，不是 PATCH。**業務事後回覆：實際上有三條產品線會走不同格式，之後會統一
+成一份格式再給——這份 ANNI 實作是照目前已知的單一格式做的，格式統一後可能要跟著調整**（見
+第 6 節）。
+**`1.2.0` 不分公司統一用同一份模板**：業務提供 `開發销样樣品總表模板.xlsx`，取代原本 PDF／
+Excel 各自專用的兩份（舊兩份保留但不再使用，見第 3 節）。統一模板欄位配置變成 A~X 24 欄，
+比舊 PDF 模板多一欄「楦底型體名」（C，PDF 沒有來源，留空給人工）、拿掉「客人」欄（PDF 的
+客人號碼從此沒地方放，業務確認直接不寫）；`buildRows()` 的 PDF 欄位對應從 C 移到 D（客人型体）、
+`MERGE_GROUP_COLS`／`MERGE_RUN_COLS` 跟著調整、`ANCHOR_V2` 統一兩條路線的鞋圖錨定規格
+（都在 F 欄）、`COLS_V2`／`qtyCol:'S'` 因應欄位變多／总数量欄挪位。新增**表頭標題自動填入**
+（`sheetTitleVar()`）：PDF 用客戶名/季節/年份（不含品牌線，`Naturalizer Spring2 2027`），
+Excel 現拆 `BRAND:`/`SEASON:`（`NORDSTROM FALL1 2027`），兩邊都靠 `SEASON_WORD_MAP` 把
+常見縮寫展開成全名——業務定案標題一律用全名。這輪也修掉一個嚴重的潛在 bug：**`xl/calcChain.xml`
+沒有跟著公式儲存格搬家更新，會讓 Excel 直接拒開、錯誤訊息完全看不出原因**，詳見第 6 節；
+順便把「列印範圍正則寫死欄位字母」「总数量公式欄位寫死 R」這兩處也一併參數化。全部是新功能
+＋一個潛在正確性修復，依 semver 升 MINOR。
 **`1.0.0`～`1.0.10` 的檔案都沒有保留**：那些修正是在驗收過程中就地改掉的，留著會是「標籤與內容不符」的陷阱檔。
 
 ---
