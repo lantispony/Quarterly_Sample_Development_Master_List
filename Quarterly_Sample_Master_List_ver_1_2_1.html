@@ -204,7 +204,7 @@ table.prev img{width:96px;height:auto;display:block;background:#fff}
 
 <div class="topbar">
   <span class="badge"><span class="badge-dot" id="badgeDot"></span><span id="badgeText">離線版 · Offline</span></span>
-  <a class="btn-offline-dl" id="offlineDl" href="index.html" download="Quarterly_Sample_Master_List_ver_1_2_0.html"></a>
+  <a class="btn-offline-dl" id="offlineDl" href="index.html" download="Quarterly_Sample_Master_List_ver_1_2_1.html"></a>
 </div>
 
 <div class="wrap">
@@ -294,13 +294,13 @@ table.prev img{width:96px;height:auto;display:block;background:#fff}
 </div>
 
 <div class="version-badge">
-  <div class="version-badge-line">Version&nbsp; 1.2.0&nbsp;&nbsp; (2026.08.19)</div>
+  <div class="version-badge-line">Version&nbsp; 1.2.1&nbsp;&nbsp; (2026.08.25)</div>
   <div class="version-badge-company">CHANTY Industrial Co., Ltd.</div>
 </div>
 
 <script>
 /* =========================================================================
-   季度開發樣品總表自動填表  build 1.2.0 (2026.08.19)
+   季度開發樣品總表自動填表  build 1.2.1 (2026.08.25)
    規格：樣品總表自動填表_規格書.md／維護說明：CLAUDE.md
    ========================================================================= */
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -353,8 +353,14 @@ let dictDraft={materials:null,colors:null};
 
 /* 鞋圖裁切：先切掉最上面這個比例（客人號碼印在左上角），再求非白像素的邊界。
    客人換版面、號碼位置變了就改這個常數（畫面不會報錯，只能靠肉眼看輸出）。 */
-const SKETCH_CROP_TOP=0.20;
 const SKETCH_EDGE_IGNORE=4;
+// 客人號碼判定門檻：號碼區塊本身的高度上限、跟鞋子中間的留白下限。實測 34 份
+// Naturalizer PDF 都是「矮矮一段號碼＋一大段留白＋鞋子」（號碼段 18~20px、留白 69~183px），
+// 新的 VANESSA/VERA 這批完全沒印號碼、鞋子貼著頂端（單一段、從頭到尾沒有這種留白斷點）——
+// 兩批數字差很多，門檻抓中間值就有安全餘裕，不用抓很精準
+const SKETCH_NUMBER_MAX_HEIGHT=40;
+const SKETCH_NUMBER_GAP_MIN=30;
+const SKETCH_ROW_CONTENT_MIN=3;
 /* 鞋圖在 Excel 裡的顯示框（pt），比例維持原圖，量自「參考用完成表單」的 drawing1.xml */
 const ANCHOR={col:4,colOffEmu:28575,maxWpt:92,maxHpt:42,rowHpt:45};
 // ANNI 模板的 Sketch 欄是 F（第 6 欄，0-indexed=5，比 Naturalizer 的 E 欄多一欄——
@@ -940,7 +946,31 @@ async function extractSketch(file){
   out.getContext('2d').drawImage(full,cx0,cy0,w,h,0,0,w,h);
   return out;
 }
-// 先切掉最上面 SKETCH_CROP_TOP（客人號碼印在左上角），再依非白像素的邊界裁掉白邊。
+// 客人號碼（如果有印在圖上）判定：由上往下找第一段「有內容的列」，如果這段本身很矮
+// （<= SKETCH_NUMBER_MAX_HEIGHT）、後面又緊接一大段留白（>= SKETCH_NUMBER_GAP_MIN）才
+// 跳過那一段——比對過 34 份 Naturalizer 樣本（矮號碼段+大留白+鞋子）跟 VANESSA/VERA
+// 這批新樣本（單一段、鞋子直接貼頂端）才定案的規則，不是每份 PDF 都會印號碼，**固定切
+// 最上面一個百分比（舊做法）在沒印號碼的樣本上會直接把鞋子切掉，這裡才改成內容判定**。
+// 判斷不出「矮段+大留白」這個組合時一律不跳過，保守起見寧可留著號碼也不要切到鞋子。
+function findSketchContentTop(data,W,H,m){
+  const rowCount=y=>{
+    let c=0;
+    for(let x=m;x<W-m;x++){ const i=(y*W+x)*4; if(data[i]<230||data[i+1]<230||data[i+2]<230)c++; }
+    return c;
+  };
+  let firstStart=-1;
+  for(let y=m;y<H-m;y++){ if(rowCount(y)>SKETCH_ROW_CONTENT_MIN){ firstStart=y; break; } }
+  if(firstStart<0)return m;
+  let firstEnd=-1;
+  for(let y=firstStart;y<H-m;y++){ if(rowCount(y)<=SKETCH_ROW_CONTENT_MIN){ firstEnd=y-1; break; } }
+  if(firstEnd<0)return firstStart;
+  if(firstEnd-firstStart+1>SKETCH_NUMBER_MAX_HEIGHT)return firstStart;
+  let nextStart=-1;
+  for(let y=firstEnd+1;y<H-m;y++){ if(rowCount(y)>SKETCH_ROW_CONTENT_MIN){ nextStart=y; break; } }
+  if(nextStart<0)return firstStart;
+  if(nextStart-firstEnd-1>=SKETCH_NUMBER_GAP_MIN)return nextStart;
+  return firstStart;
+}
 // 外圈 SKETCH_EDGE_IGNORE 像素不看：擷取範圍會多帶到頁面表格的框線（實測最底下兩列
 // 是整排深色），不忽略的話 bounding box 會被那條線撐滿、等於完全沒裁到。
 function cropSketch(canvas){
@@ -949,7 +979,7 @@ function cropSketch(canvas){
   let data;
   try{ data=ctx.getImageData(0,0,W,H).data; }catch(e){ return canvas; }
   const m=SKETCH_EDGE_IGNORE;
-  const top=Math.max(Math.floor(H*SKETCH_CROP_TOP),m);
+  const top=findSketchContentTop(data,W,H,m);
   let minX=W,minY=H,maxX=-1,maxY=-1;
   for(let y=top;y<H-m;y++){
     for(let x=m;x<W-m;x++){

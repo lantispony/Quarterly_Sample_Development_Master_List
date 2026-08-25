@@ -3,9 +3,10 @@
 > 版本號規則、命名規則、CSS Design Token、版本標籤格式、線上+離線雙軌部署等跨專案通用規範，
 > 見 `D:\AI\personal_engineering_standards.md`，本文件只寫這個專案特有的東西。
 
-**目前狀態：`1.2.0` 已實作完成，34 份真實 PDF＋3 份真實 ANNI Excel 都端到端驗證通過（2026-08-19）。**
+**目前狀態：`1.2.1` 已實作完成，34 份真實 PDF＋3 份真實 ANNI Excel＋5 份新批 VANESSA/VERA PDF
+都端到端驗證通過（2026-08-25）。**
 **`1.2.0` 起不分公司統一用同一份模板**（業務提供、取代原本 PDF／Excel 各自專用的兩份），
-細節見第 4 節「統一模板」跟第 7 節版本歷史。
+**`1.2.1` 修正鞋圖裁切誤切腳踝帶的 bug**，細節見第 4 節「統一模板」跟第 7 節版本歷史。
 規格見 `樣品總表自動填表_規格書.md`。第 2 節的函式名稱已對照實際程式碼校正過。
 
 **驗證方式（要重跑時照這個做）**：開發機沒有 Python/Node，`file://` 也沒辦法把檔案送進上傳流程，
@@ -107,7 +108,7 @@ PDF 座標文字擷取（`extractPdfItems()`/`groupRows()`）、換行判斷（`
 | 解鎖時清單最後一列冒出的 `[+]` 新增列（可連按加好幾筆），完成修改時自動丟棄沒填英文名稱的 | `NEW_KEY_PREFIX`、`dictNewSeq`、`renderDictEditor()` 裡 `dict-add-row` 那段、`finishDictEdit()` 的過濾 |
 | 材質／顏色各自的匯出匯入還原預設值（單一 kind 的 JSON，不是兩個一起） | `exportDictKind()`、`importDictKind()`、`resetDictKind()`、`DICT_LABEL` |
 | 鞋圖擷取（第一頁面積最大的圖） | `extractSketch()` |
-| 鞋圖裁切（去白邊、切掉左上角客人號碼） | `cropSketch()`、`SKETCH_CROP_TOP` 常數 |
+| 鞋圖裁切（去白邊、切掉左上角客人號碼，`1.2.1` 起改用內容偵測，不是固定切一個百分比） | `cropSketch()`、`findSketchContentTop()`、`SKETCH_EDGE_IGNORE`／`SKETCH_NUMBER_MAX_HEIGHT`／`SKETCH_NUMBER_GAP_MIN`／`SKETCH_ROW_CONTENT_MIN` 常數 |
 | **輸出 xlsx（模板注入，PDF／Excel 兩條路線共用同一套）** | `buildXlsxBlob(rows,images,opts)` |
 | ↳ 資料列寫進 `sheet1.xml`（`opts.firstRow`／`opts.cols` 決定起始列與欄位範圍） | `injectRows()`、`cellXml()` |
 | ↳ **逐列樣式／列高動態讀模板**（統一模板每欄甚至每列都不同，資料超過模板原本準備的列數時循環使用同一組樣式，不是憑空套一個值） | `extractRowStyleMap()`、`extractRowHeight()` |
@@ -360,9 +361,19 @@ Shapes 4 個、A1 標題正確顯示 `NORDSTROM FALL1 2027 開發销样樣品總
 - **`Material Type` 推測只對皮料有效**：`cow`／`kid` 能推出牛皮/羊皮（材料名含 Suede 再加「反毛」），
   但 `woven` 推不出東西（`SSTLuxeSatinFab` 是「沙丁布」、`JadeMetalPu14002` 沒中文，兩者
   Material Type 都是 `woven`）。布料/PU 一律不推測，只填英文
-- **鞋圖裁切的「切掉最上面 20%」是經驗值**：客人換版面、號碼位置變了就會裁錯（可能把鞋子切掉），
-  改 `SKETCH_CROP_TOP` 一個常數即可，但不會有錯誤訊息，只能靠肉眼看輸出。
-  實測 11 組的鞋子上緣都遠低於切線，目前有安全餘裕
+- **（`1.2.1` 已修正）鞋圖裁切曾經是「切掉最上面 20%」的經驗值，換一批 PDF 版面就真的裁到鞋子**：
+  `匯入用BOM表資料\圖片測試用pdf\01`（VANESSA/VERA 系列）這批 PDF 沒有疊在鞋圖上的客人號碼，
+  盲目切掉最上面 20% 直接把腳踝帶（ankle strap）切斷——使用者一開始用純文字加一張不清楚的對照圖
+  反映「還是裁到了」，我看不出裁切位置差在哪，照專案既有教訓（見上面同一條「不要靠純文字描述去猜」
+  的精神）請使用者補一張帶紅框標註的截圖，才準確定位到問題在腳踝帶上緣。修法是 `findSketchContentTop()`：
+  逐列掃描非白色像素數，找出「第一段內容」的高度與跟下一段內容的間距——如果第一段很矮
+  （`SKETCH_NUMBER_MAX_HEIGHT=40px` 內）且後面接一段夠大的空白（`SKETCH_NUMBER_GAP_MIN=30px` 以上）
+  才判定第一段是客人號碼疊字、跳過裁掉；否則第一段就是鞋子本體，從那裡開始裁，不再無條件砍 20%。
+  舊批（ATLAS/CASSIA/SUNNY 等 11 組）逐一驗證過仍正確裁掉號碼、新批（VANESSA/VERA）驗證過腳踝帶
+  完整保留，34 份 PDF 全量回歸也沒有 regression（11 組/48 列/11 張圖/零警告不變）。
+  **這個教訓延續上面同一條的精神**：肉眼判斷「裁得對不對」不能只看一批固定樣本就直接寫死一個
+  百分比常數，樣本之間版面差異（有沒有疊號碼、疊在哪裡）比想像中大，看得到訊號（像素內容分布）
+  就該用訊號判斷，不要用經驗值頂著
 - **`SKETCH_EDGE_IGNORE=4` 不能拿掉**：`extractSketch()` 抓圖範圍會多帶 2px，把頁面表格的框線
   一起框進來（實測最底下兩列 465 個像素全是深色），不忽略外圈的話 bounding box 會被那條線撐滿、
   等於完全沒裁到——**症狀不是報錯，是圖片下方多一大塊白**，很容易被當成「本來就這樣」
@@ -469,6 +480,11 @@ Excel 現拆 `BRAND:`/`SEASON:`（`NORDSTROM FALL1 2027`），兩邊都靠 `SEAS
 沒有跟著公式儲存格搬家更新，會讓 Excel 直接拒開、錯誤訊息完全看不出原因**，詳見第 6 節；
 順便把「列印範圍正則寫死欄位字母」「总数量公式欄位寫死 R」這兩處也一併參數化。全部是新功能
 ＋一個潛在正確性修復，依 semver 升 MINOR。
+**`1.2.1` 修正鞋圖裁切誤切腳踝帶的 bug**：`SKETCH_CROP_TOP=0.20`（切掉最上面 20% 去除客人號碼）
+在新一批沒有疊號碼的 PDF（`圖片測試用pdf\01`，VANESSA/VERA 系列）上直接把鞋子腳踝帶切斷，
+改成 `findSketchContentTop()` 用逐列像素內容分布偵測「這是不是一段獨立的號碼疊字」，不是固定
+切一個百分比，詳見第 6 節。34 份舊 PDF 全量回歸＋新的 5 份 VANESSA/VERA 都驗證過（含 Excel COM
+開啟輸出檔逐張核對嵌入圖片），純 bug 修正，依 semver 升 PATCH。
 **`1.0.0`～`1.0.10` 的檔案都沒有保留**：那些修正是在驗收過程中就地改掉的，留著會是「標籤與內容不符」的陷阱檔。
 
 ---
