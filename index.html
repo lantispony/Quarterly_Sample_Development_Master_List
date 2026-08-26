@@ -205,7 +205,7 @@ table.prev img{width:96px;height:auto;display:block;background:#fff}
 
 <div class="topbar">
   <span class="badge"><span class="badge-dot" id="badgeDot"></span><span id="badgeText">離線版 · Offline</span></span>
-  <a class="btn-offline-dl" id="offlineDl" href="index.html" download="Quarterly_Sample_Master_List_ver_1_2_2.html"></a>
+  <a class="btn-offline-dl" id="offlineDl" href="index.html" download="Quarterly_Sample_Master_List_ver_1_3_0.html"></a>
 </div>
 
 <div class="wrap">
@@ -295,13 +295,13 @@ table.prev img{width:96px;height:auto;display:block;background:#fff}
 </div>
 
 <div class="version-badge">
-  <div class="version-badge-line">Version&nbsp; 1.2.2&nbsp;&nbsp; (2026.08.25)</div>
+  <div class="version-badge-line">Version&nbsp; 1.3.0&nbsp;&nbsp; (2026.08.26)</div>
   <div class="version-badge-company">CHANTY Industrial Co., Ltd.</div>
 </div>
 
 <script>
 /* =========================================================================
-   季度開發樣品總表自動填表  build 1.2.2 (2026.08.25)
+   季度開發樣品總表自動填表  build 1.3.0 (2026.08.26)
    規格：樣品總表自動填表_規格書.md／維護說明：CLAUDE.md
    ========================================================================= */
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -1026,7 +1026,9 @@ function cellXml(ref,val,style){
 // 統一模板欄位往右挪了一欄（多了 C 楦底型體名），Sketch 從舊模板的 E 欄變成 F 欄，
 // 「客人」欄整個拿掉——PDF 那邊客人號碼沒地方放，業務確認直接不寫、留給人工；
 // 客人型体（舊模板在 C，PDF 多份 colorway 才會分段合併）現在在 D 欄
-const MERGE_GROUP_COLS=['A','B','F','G','H'];
+// C（楦底型體名）PDF 從來沒有資料（一律空字串），加進來對 PDF 無影響；Excel 路線 1.2.3 起
+// 支援一個頁籤多色號分列，C 現在會跟 A/B/F/G/H 一樣整組共用、只在組內第一列填值。
+const MERGE_GROUP_COLS=['A','B','C','F','G','H'];
 const MERGE_RUN_COLS=['D','I'];
 function computeMerges(rows){
   const merges=[];
@@ -1315,9 +1317,14 @@ function findLabelValue(grid,re){
   return r<0?'':(grid[r].B||'').trim();
 }
 // UPPER SECTION 區塊：只抓 `UPPER N:` 開頭的列（拉鍊五金等其他部位不算，業務定案只看 upper），
-// 值尾端常黏著 `_顏色`（例如 `PL-DIVASUEDE_BROWN DEWEY`），顏色已經從 BRAND COLORWAY DESC
-// 另外取，這裡去掉尾端「_...」補述、只留材質本身，不然材質對照表查不到、也會跟顏色重複。
-function extractUpperFaces(grid){
+// 值尾端常黏著 `_顏色`（例如 `PL-DIVASUEDE_BROWN DEWEY`），顏色另外從色號欄取，這裡去掉
+// 尾端「_...」補述、只留材質本身，不然材質對照表查不到、也會跟顏色重複。
+// 有些值換行帶 `SUB WITH:` 替代料註記（例如 PEMBROKE 這批新樣本），換行後的替代料一樣
+// 黏著自己的「_顏色」尾巴，所以要逐行各自去尾、不能只對整格字串去一次尾（那樣只會切到
+// 最後一行，前面幾行的「_顏色」會被誤留在材質裡）。
+// `col` 指定要讀哪個色號欄（B/C/D...），因為一個頁籤可能有多個色號並列，不是只有 B 欄一個。
+function extractUpperFaces(grid,col){
+  col=col||'B';
   const startRow=findLabelRow(grid,/^UPPER SECTION$/i);
   if(startRow<0)return [];
   const faces=[];
@@ -1326,24 +1333,57 @@ function extractUpperFaces(grid){
     if(/SECTION/i.test(a))break;   // 碰到下一個區塊（LINING SECTION 等）就停止
     const m=a.match(/^UPPER\s*(\d+)\s*:/i);
     if(m){
-      const val=(grid[r].B||'').trim().replace(/\s*_[^_]*$/,'').trim();
+      const val=(grid[r][col]||'').trim().split('\n')
+        .map(line=>line.trim().replace(/\s*_[^_]*$/,'').trim()).filter(Boolean).join('\n');
       if(val)faces.push({face:parseInt(m[1],10),material:val});
     }
   }
   return faces;
 }
+// 色號欄偵測＋CAD ONLY 排除（Nordstrom Rack 顏色配色規格表：色號是欄、材料是列）：
+// `COLORWAYS` 表頭列（B 欄起、COLOR 1/COLOR 2...）是模板固定的 7 格佔位標籤，不管這款式
+// 實際用了幾個色號都一律印出 COLOR 1~COLOR 7，不能拿來判斷「有沒有用到」；改用
+// `BRAND COLORWAY DESC:` 那一列——這一列只有真的有開發的色號欄才會填值，沒開發的維持空白，
+// 才是可靠的訊號。再用 `NY PAIRS:` 那一列動態掃描哪些欄被填成 `CAD ONLY`（只給加拿大市場、
+// 不進這批訂單）就整欄排除——CAD ONLY 出現的欄位不固定，不能寫死欄位代號，業務已於
+// 2026-08-25 確認這條規則。找不到 BRAND COLORWAY DESC 那一列時退回舊版面假設（只有 B 欄
+// 一個色號），相容 ANNI 舊樣本。
+function colToNum(c){
+  let n=0;
+  for(let i=0;i<c.length;i++)n=n*26+(c.charCodeAt(i)-64);
+  return n;
+}
+function detectColorwayCols(grid){
+  const descRow=findLabelRow(grid,/^BRAND COLORWAY DESC:/i);
+  if(descRow<0)return ['B'];
+  const cols=Object.keys(grid[descRow]).filter(c=>c!=='A'&&(grid[descRow][c]||'').trim())
+    .sort((a,b)=>colToNum(a)-colToNum(b));
+  if(!cols.length)return ['B'];
+  const nyRow=findLabelRow(grid,/^NY PAIRS:/i);
+  if(nyRow<0)return cols;
+  return cols.filter(c=>!/cad\s*only/i.test((grid[nyRow][c]||'').trim()));
+}
+// 顏色欄改抓 `COLORWAY SHORT NAME:`（可讀名稱，例如 `BROWN CAFFE`），不是 `BRAND COLORWAY DESC:`
+// （無空格代碼，例如 `BRNCAFFE`）——ANNI 舊樣本兩欄剛好長得一樣所以沒發現這個落差，Nordstrom Rack
+// 這批新樣本代碼是無空格黏在一起的縮寫，對照表查不到，COLORWAY SHORT NAME 才是查表用的格式。
 function parseXlsxSheetData(grid){
   const brand=findLabelValue(grid,/^BRAND:/i);
   const seasonRaw=findLabelValue(grid,/^SEASON:/i);
   const seasonParen=(seasonRaw.match(/\(([^)]+)\)/)||[])[1]||'';
+  const shortNameRow=findLabelRow(grid,/^COLORWAY SHORT NAME:/i);
+  const cols=detectColorwayCols(grid);
+  const colorways=cols.map(c=>({
+    col:c,
+    colorDesc:shortNameRow>=0?(grid[shortNameRow][c]||'').trim():'',
+    faces:extractUpperFaces(grid,c)
+  }));
   return {
     brand:brand,
     seasonRaw:seasonRaw,
     seasonParen:seasonParen,
     construction:findLabelValue(grid,/^CONSTRUCTION NAME:/i),
     protoRef:findLabelValue(grid,/^PROTO\/PATTERN REF:/i),
-    colorDesc:findLabelValue(grid,/^BRAND COLORWAY DESC:/i),
-    faces:extractUpperFaces(grid)
+    colorways:colorways
   };
 }
 async function loadXlsxWorkbook(file){
@@ -1437,9 +1477,14 @@ async function extractXlsxSketchForSheet(zip,sheetPath){
 }
 // 對應 handlePdfFiles()：輸入一批 Excel 檔案，輸出同樣形狀的 {rows,images,unknown,warns,fileCount}，
 // 讓 renderAll()／buildXlsxBlob() 可以共用同一套後續流程，只差 kind 欄位跟輸出用的模板/欄位設定。
-// 沒有 PDF 那種「同型体多份合併」的分組，每個可見頁籤獨立成一列，Item 序號整批連續編。
+// 每個可見頁籤是一組（跟 PDF 的型体分組同一個概念），組內可能有多個色號欄（排除 CAD ONLY
+// 後剩下的），比照 PDF 多配色分列、共用序號＋合併儲存格，只有顏色（J）跟隨色號不同而異、
+// 材料（I）同色不同材料就各自寫、同材料才合併——這是使用者 2026-08-26 確認的呈現方式。
+// 注意：CONSTRUCTION NAME 在同一份 Excel 檔案裡可能重複（同一個楦底型体拆成好幾個頁籤，
+// 例如 GERMAIN／GERMAIN TOO 都是 GLENN），所以圖片跟組的對應不能用 style 名稱當 key
+// （會撞名互相覆蓋），要用 groupIdx 這個整數計數器，保證每組唯一。
 async function handleXlsxFiles(files){
-  const rows=[],unknown=[],warns=[],images=[];
+  const rows=[],unknown=[],warns=[],images=[],groups=[];
   let itemNo=0;
   for(const file of files){
     let wb;
@@ -1457,16 +1502,34 @@ async function handleXlsxFiles(files){
         continue;
       }
       if(!d.seasonParen)warns.push(file.name+'／'+sh.name+'：SEASON 裡沒有括號補述，B 欄只會有品牌');
-      if(!d.faces.length)warns.push(file.name+'／'+sh.name+'：抓不到 UPPER 部位，I／J 欄可能是空的');
+      if(!d.colorways.length){
+        warns.push(file.name+'／'+sh.name+'：所有色號都被排除（CAD ONLY）或抓不到色號欄，已跳過整個頁籤');
+        continue;
+      }
 
       itemNo++;
-      const facePairs=d.faces.map(fa=>({face:fa.face,val:materialLabel(fa,unknown)}));
-      const rowIdx=rows.length;
+      const groupIdx=groups.length;
       const styleKey=d.construction||sh.name;
-      rows.push({groupIdx:rowIdx,style:styleKey,A:String(itemNo),B:(d.brand+' '+d.seasonParen).trim(),
-        C:d.construction,D:d.protoRef,E:'',F:'',G:'',H:'',
-        I:formatFaceGroups(facePairs),J:colorLabel(d.colorDesc,unknown),
-        file:file.name+'／'+sh.name,_brand:d.brand,_seasonRaw:d.seasonRaw});
+      const rowStart=rows.length;
+      let prevMaterial=null;
+      d.colorways.forEach((cw,ci)=>{
+        if(!cw.faces.length)warns.push(file.name+'／'+sh.name+'／'+cw.col+'欄：抓不到 UPPER 部位，I 欄可能是空的');
+        const facePairs=cw.faces.map(fa=>({face:fa.face,val:materialLabel(fa,unknown)}));
+        const matCell=formatFaceGroups(facePairs);
+        const isFirst=ci===0;
+        rows.push({groupIdx:groupIdx,style:styleKey,
+          A:isFirst?String(itemNo):'',
+          B:isFirst?(d.brand+' '+d.seasonParen).trim():'',
+          C:isFirst?d.construction:'',
+          D:isFirst?d.protoRef:'',
+          E:'',F:'',G:'',H:'',
+          I:(matCell&&matCell===prevMaterial&&!isFirst)?'':matCell,
+          J:colorLabel(cw.colorDesc,unknown),
+          file:file.name+'／'+sh.name+'／'+cw.col,_brand:d.brand,_seasonRaw:d.seasonRaw});
+        if(matCell)prevMaterial=matCell;
+      });
+      const rowEnd=rows.length-1;
+      groups.push({idx:groupIdx,style:styleKey,rowStart:rowStart,rowEnd:rowEnd});
 
       try{
         const blob=await extractXlsxSketchForSheet(wb.zip,sh.path);
@@ -1474,15 +1537,14 @@ async function handleXlsxFiles(files){
         const canvas=cropXlsxSketch(await blobToCanvas(blob));
         const png=await canvasToPng(canvas);
         if(!png){ warns.push(file.name+'／'+sh.name+'：鞋圖轉檔失敗'); continue; }
-        images.push({style:styleKey,blob:png,w:canvas.width,h:canvas.height,
-          url:URL.createObjectURL(png),row:0,rowStart:rowIdx,rowEnd:rowIdx});
+        images.push({groupIdx:groupIdx,style:styleKey,blob:png,w:canvas.width,h:canvas.height,
+          url:URL.createObjectURL(png),row:0,rowStart:rowStart,rowEnd:rowEnd});
       }catch(e){
         warns.push(file.name+'／'+sh.name+'：鞋圖擷取失敗（'+e.message+'）');
       }
     }
   }
-  return {kind:'xlsx',groups:rows.map((r,i)=>({idx:i,style:r.C||r.D||'',rowStart:i,rowEnd:i})),
-    rows:rows,unknown:unknown,images:images,warns:warns,fileCount:files.length};
+  return {kind:'xlsx',groups:groups,rows:rows,unknown:unknown,images:images,warns:warns,fileCount:files.length};
 }
 
 /* ===== 流程層 ===== */
@@ -1574,15 +1636,18 @@ function statTile(icon,k,v){
 }
 function renderPreview(){
   const rows=RESULT.rows;
-  const imgByStyle={}; RESULT.images.forEach(im=>imgByStyle[im.style]=im);
   if(RESULT.kind==='xlsx'){
-    // Excel 匯入每個頁籤獨立一列，沒有 PDF 那種「同型体多列合併」，不支援上下調整順序——
-    // 順序就是上傳檔案／頁籤的順序，使用者自己控制上傳先後就好
+    // 一個頁籤（組）現在可能有多個色號分列（排除 CAD ONLY 後剩下的），比照 PDF 用 groupIdx
+    // 找該組第一列跟對應鞋圖——不能用 style／CONSTRUCTION NAME 當 key，同一份 Excel 裡
+    // 不同頁籤的楦底型体名稱可能重複（例如 GERMAIN／GERMAIN TOO 都是 GLENN），會撞名覆蓋。
+    // 沒有 PDF 那種「跨組調整順序」，順序就是上傳檔案／頁籤的順序，使用者自己控制上傳先後就好。
+    const imgByGroup={}; RESULT.images.forEach(im=>imgByGroup[im.groupIdx]=im);
     let html='<thead><tr><th>#</th><th>品牌/季節</th><th>楦底型體</th><th>客人型体</th><th>鞋圖</th>'
       +'<th>鞋面材料</th><th>顏色</th></tr></thead><tbody>';
     rows.forEach(r=>{
-      const im=imgByStyle[r.style];
-      html+='<tr class="grp-first">'
+      const first=!!r.A;
+      const im=first?imgByGroup[r.groupIdx]:null;
+      html+='<tr'+(first?' class="grp-first"':'')+'>'
         +'<td>'+(r.A||'')+'</td><td>'+esc(r.B)+'</td><td>'+esc(r.C)+'</td><td>'+esc(r.D)+'</td>'
         +'<td>'+(im?'<img src="'+im.url+'" alt="">':'')+'</td>'
         +'<td>'+esc(r.I)+'</td><td>'+esc(r.J)+'</td>'
@@ -1591,6 +1656,7 @@ function renderPreview(){
     $('prevTbl').innerHTML=html+'</tbody>';
     return;
   }
+  const imgByStyle={}; RESULT.images.forEach(im=>imgByStyle[im.style]=im);
   let html='<thead><tr><th>#</th><th>品牌/季節</th><th>客人型体</th><th>鞋圖</th>'
     +'<th>楦頭號</th><th>大底号</th><th>鞋面材料</th><th>顏色</th><th>順序</th></tr></thead><tbody>';
   rows.forEach(r=>{
@@ -1638,7 +1704,7 @@ function renderAll(){
   RESULT.unknown.forEach(u=>{ if(!uniq.some(x=>x.kind===u.kind&&x.key===u.key))uniq.push(u); });
   $('stats').innerHTML=
     statTile(ICONS.file,RESULT.kind==='xlsx'?'Excel 份數':'PDF 份數',RESULT.fileCount)
-    +statTile(ICONS.layers,RESULT.kind==='xlsx'?'款式列數':'型体組數',RESULT.groups.length)
+    +statTile(ICONS.layers,'型体組數',RESULT.groups.length)
     +statTile(ICONS.rows,'資料列數',RESULT.rows.length)
     +statTile(ICONS.image,'鞋圖張數',RESULT.images.length)
     +statTile(ICONS.alert,'未收錄詞條',uniq.length);

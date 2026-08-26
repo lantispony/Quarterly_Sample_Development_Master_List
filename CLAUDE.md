@@ -3,11 +3,13 @@
 > 版本號規則、命名規則、CSS Design Token、版本標籤格式、線上+離線雙軌部署等跨專案通用規範，
 > 見 `D:\AI\personal_engineering_standards.md`，本文件只寫這個專案特有的東西。
 
-**目前狀態：`1.2.2` 已實作完成，34 份真實 PDF＋3 份真實 ANNI Excel＋5 份新批 VANESSA/VERA PDF
-都端到端驗證通過（2026-08-25）。**
+**目前狀態：`1.3.0` 已實作完成，34 份真實 PDF＋3 份真實 ANNI Excel＋5 份新批 VANESSA/VERA PDF
+＋4 份新批 Nordstrom Rack 顏色配色規格 Excel（CAMPBELL/GLENN/HOLLEY/PEMBROKE 8.21.26）
+都端到端驗證通過（2026-08-26）。**
 **`1.2.0` 起不分公司統一用同一份模板**（業務提供、取代原本 PDF／Excel 各自專用的兩份），
 **`1.2.1` 修正鞋圖裁切誤切腳踝帶的 bug**，**`1.2.2` 是「清空已選/開始處理」按鈕列跟下方
-「處理結果」卡片之間加 20px 間距的 UI 微調**，細節見第 4 節「統一模板」跟第 7 節版本歷史。
+「處理結果」卡片之間加 20px 間距的 UI 微調**，**`1.3.0` 讓 Excel 路線支援一個頁籤多個色號
+分列＋CAD ONLY 色號排除**，細節見第 4 節「統一模板」跟第 7 節版本歷史。
 規格見 `樣品總表自動填表_規格書.md`。第 2 節的函式名稱已對照實際程式碼校正過。
 
 **驗證方式（要重跑時照這個做）**：開發機沒有 Python/Node，`file://` 也沒辦法把檔案送進上傳流程，
@@ -113,7 +115,7 @@ PDF 座標文字擷取（`extractPdfItems()`/`groupRows()`）、換行判斷（`
 | **輸出 xlsx（模板注入，PDF／Excel 兩條路線共用同一套）** | `buildXlsxBlob(rows,images,opts)` |
 | ↳ 資料列寫進 `sheet1.xml`（`opts.firstRow`／`opts.cols` 決定起始列與欄位範圍） | `injectRows()`、`cellXml()` |
 | ↳ **逐列樣式／列高動態讀模板**（統一模板每欄甚至每列都不同，資料超過模板原本準備的列數時循環使用同一組樣式，不是憑空套一個值） | `extractRowStyleMap()`、`extractRowHeight()` |
-| ↳ **共用欄位合併儲存格**（A/B/F/G/H 整組共用；D／I 依儲存格是否留白細分連續段；J 顏色一律不合併，業務確認過會讓使用者誤以為顏色相同。Excel 路線每列都獨立成組，所以這段邏輯天然不會產生任何合併，不用另外分支） | `computeMerges()`、`MERGE_GROUP_COLS`／`MERGE_RUN_COLS` 常數，`injectRows()` 裡插入 `<mergeCells>` 那段 |
+| ↳ **共用欄位合併儲存格**（A/B/C/F/G/H 整組共用；D／I 依儲存格是否留白細分連續段；J 顏色一律不合併，業務確認過會讓使用者誤以為顏色相同。C 是 `1.3.0` 才加進 `MERGE_GROUP_COLS`——PDF 永遠沒資料所以無影響，Excel 現在一個頁籤可能多列分色號，C 楦底型體名要跟著整組合併） | `computeMerges()`、`MERGE_GROUP_COLS`／`MERGE_RUN_COLS` 常數，`injectRows()` 裡插入 `<mergeCells>` 那段 |
 | ↳ **模板原本綁在「總計列」固定列號的合併**（統一模板的 `A21:B21`／`C21:R21`／`T21:X21`）跟著總計列新位置平移，不然資料列數一多、總計列往下移，這幾個合併會套錯到資料列上 | `injectRows()` 裡 `shift`／`keptRefs` 那段 |
 | ↳ **總計量欄的 SUM 公式**（統一模板是 S 欄，不是舊模板的 R 欄，`opts.qtyCol` 決定）；資料筆數是 0（理論上不會發生，UI 會擋，但防呆）時公式範圍會頭尾顛倒（`SUM(S5:S4)`），要跳過不寫公式 | `injectRows()` 裡 `qtyCol`／`if(c===qtyCol&&rows.length)` 那段 |
 | ↳ **表頭標題自動填入**（A1「（各品牌/季節全稱）...」的變數部分整格改寫成純文字） | `injectRows()` 裡 `opts.title` 那段、`sheetTitleVar()`、`parseSeasonForTitle()`、`SEASON_WORD_MAP`／`normalizeSeasonWord()` |
@@ -122,12 +124,14 @@ PDF 座標文字擷取（`extractPdfItems()`/`groupRows()`）、換行判斷（`
 | ↳ 列印範圍的具名範圍要跟著資料列數更新，欄位到哪個字母不同模板不一樣，正則要用 `[A-Z]+` 通用比對，不要寫死某個字母 | `buildXlsxBlob()` 裡 `wb.replace(...)` 那段 |
 | ↳ 送出前擋下不合法的 XML（漏收尾標籤那類） | `assertXml()` |
 | 內嵌的模板（base64）：目前實際使用的統一模板＋兩份保留但不使用的舊模板 | `TEMPLATE_B64_V2`（統一模板，`1.2.0` 起唯一在用的）、`TEMPLATE_B64`（Naturalizer 舊模板）、`TEMPLATE_B64_XLSX`（ANNI 舊模板），對應 `COLS`／`COLS_V2` 兩組欄位陣列 |
-| **Excel BOM 解析**（label:value 逐列表單，label 在 A 欄、值在 B 欄，一份 Excel 可能含多個可見頁籤，靠「是否隱藏」跳過 `DROP DOWNS`／`MERCH HIERARCHY` 參考頁籤，不是靠名稱比對） | `handleXlsxFiles()`（對應 `handlePdfFiles()`，回傳同形狀的 `{kind:'xlsx',rows,images,unknown,warns,fileCount}`） |
+| **Excel BOM 解析**（label:value 逐列表單，label 在 A 欄，一份 Excel 可能含多個可見頁籤，靠「是否隱藏」跳過 `DROP DOWNS`／`MERCH HIERARCHY` 參考頁籤，不是靠名稱比對） | `handleXlsxFiles()`（對應 `handlePdfFiles()`，回傳同形狀的 `{kind:'xlsx',groups,rows,images,unknown,warns,fileCount}`） |
 | ↳ 讀 workbook／頁籤清單／共用字串表 | `loadXlsxWorkbook()`、`parseXlsxSharedStrings()` |
 | ↳ 頁籤內容攤平成 `grid[列號][欄字母]=文字` | `parseSheetGrid()`、`cellRefCol()` |
 | ↳ 用 label 找值（label 列號會因為部位行數不同而位移，不能用固定列號，跟 PDF 的 `parseSpecHeader()` 精神一致） | `findLabelRow()`、`findLabelValue()` |
-| ↳ 只抓 `UPPER SECTION` 底下 `UPPER N:` 開頭的行（拉鍊五金等其他部位不算，業務定案只看 upper），值尾端 `_顏色` 補述會被去掉（顏色另外從 `BRAND COLORWAY DESC` 取，避免重複跟查表查不到） | `extractUpperFaces()` |
-| ↳ 逐頁籤組出一列資料（B 欄＝`BRAND:` + `SEASON:` 括號內容；順帶存 `_brand`／`_seasonRaw` 兩個不寫進任何欄位、只給表頭標題用的隱藏屬性） | `parseXlsxSheetData()` |
+| ↳ **色號欄偵測＋CAD ONLY 排除**（`1.3.0` 新增，Nordstrom Rack 顏色配色規格表：色號是欄、材料是列，一個頁籤可能有 2~7 個色號並列——`BRAND COLORWAY DESC:` 那一列哪些欄有值就是有開發的色號，`COLORWAYS` 表頭列的 `COLOR 1~7` 是固定佔位標籤、每欄一律有值，不能拿來判斷有沒有用到；`NY PAIRS:` 那一列填 `CAD ONLY` 的欄要整欄排除，欄位不固定、要動態掃描，業務 2026-08-25 確認規則，見 `匯入用BOM表資料/260826/cad_only_rule.md`） | `detectColorwayCols()`、`colToNum()` |
+| ↳ 只抓 `UPPER SECTION` 底下 `UPPER N:` 開頭的行（拉鍊五金等其他部位不算，業務定案只看 upper），值尾端 `_顏色` 補述會被去掉（顏色改從 `COLORWAY SHORT NAME:` 取，見下一條）；`1.3.0` 起吃 `col` 參數指定讀哪個色號欄，且逐行分別去尾（有些值換行帶 `SUB WITH:` 替代料註記，每行各自黏著自己的 `_顏色`，只切最後一行會漏切前面幾行） | `extractUpperFaces(grid,col)` |
+| ↳ 逐頁籤組出一組資料（B 欄＝`BRAND:` + `SEASON:` 括號內容；一組可能含多個色號分列，每個色號各自的材料／顏色收進 `colorways[]`；順帶存 `_brand`／`_seasonRaw` 兩個不寫進任何欄位、只給表頭標題用的隱藏屬性）。顏色來源 `1.3.0` 起改成 `COLORWAY SHORT NAME:`（可讀名稱如 `BROWN CAFFE`），不是 `BRAND COLORWAY DESC:`（無空格代碼如 `BRNCAFFE`）——ANNI 舊樣本兩欄剛好長得一樣才沒發現這個落差，對照表查表要用可讀名稱才查得到 | `parseXlsxSheetData()` |
+| ↳ 一個頁籤（組）內多個色號分列，比照 PDF 多配色分列、共用序號＋合併儲存格：只有顏色（J）跟隨色號不同而異、材料（I）同色不同材料才各自寫、同材料合併。**CONSTRUCTION NAME 在同一份 Excel 檔案裡可能重複**（例如 GERMAIN／GERMAIN TOO 都是 GLENN，同一楦底型体拆成好幾個頁籤），圖片跟組的對應改用 `groupIdx` 整數計數器，不能再用 style 名稱當 key（會撞名互相覆蓋） | `handleXlsxFiles()` 主迴圈、`renderPreview()` 的 `imgByGroup` |
 | ↳ 頁籤右上角鞋圖擷取（頁籤→頁籤 `_rels`→`drawingN.xml`→`blip` 的 `r:embed`→drawing 的 `_rels`→`xl/media`，OPC 關聯鏈逐層解開） | `extractXlsxSketchForSheet()` |
 | ↳ 鞋圖裁切（只去白邊/透明邊，**不套用** PDF 那邊「切掉最上面 20%」的客人號碼裁切規則——這批 ANNI 樣本圖片沒有號碼疊在圖上，客人換版型時要重新確認） | `cropXlsxSketch()`、`blobToCanvas()` |
 | 上傳區依副檔名判斷這批要走 PDF 還是 Excel（業務確認不會同批混搭，看佇列第一個檔案的副檔名就夠） | `fileQueue`（原 `pdfQueue`）、`queueKind()` |
@@ -168,6 +172,10 @@ CLAUDE.md                        本文件
 匯入用BOM表資料/NAT BOM表資料/     34 份客人 Tech Pack PDF（回歸驗證樣本，Naturalizer）
 匯入用BOM表資料/ANNI/              3 份客人 Tech Pack Excel（回歸驗證樣本，Nordstrom ANNI，
                                   `GLENN 6.6.26.xlsx` 一個檔案含 2 個可見頁籤）
+匯入用BOM表資料/260826/            4 份 Nordstrom Rack 顏色配色規格 Excel（回歸驗證樣本，
+                                  CAMPBELL/GLENN/HOLLEY/PEMBROKE 8.21.26，色號是欄、材料是列、
+                                  一個頁籤可能 2~7 個色號）＋ `cad_only_rule.md`（CAD ONLY
+                                  色號排除規則說明，業務 2026-08-25 確認，`1.3.0` 依此實作）
 參考用完成表單/                    人工填好的當期總表（工作表 7.4），I/J 欄比對基準（PDF 路線）；
                                   ANNI 那份參考表單裡有些欄位（工厂型体／楦頭號等）是業務手動填的，
                                   原始 Excel 裡沒有對應資料，不能當工具自動抓取的比對基準
@@ -269,6 +277,23 @@ Shapes 4 個、A1 標題正確顯示 `NORDSTROM FALL1 2027 開發销样樣品總
 27 個（22 個表頭合併＋2 個標題合併＋3 個總計列合併，因為資料剛好 4 列、總計列從模板原始的
 21 移到 9，`shift=-12` 負值平移也驗證過沒問題）。**這輪測試中途踩到 calcChain.xml 那個嚴重
 潛在 bug（見第 6 節），排查花了不少來回**，修掉後兩條路線都能正常用 Excel COM 開啟。
+
+**2026-08-26（`1.3.0` Excel 多色號分列＋CAD ONLY 排除）實測結果**：3 份舊 ANNI Excel
+（GAVIN/GLENN/HOLLEY 6.6.26）＋4 份新 Nordstrom Rack Excel（CAMPBELL/GLENN/HOLLEY/PEMBROKE
+8.21.26）合併回歸，共 14 個可見頁籤 → **11 組 / 28 列 / 11 張鞋圖 / 3 個頁籤因所有色號都是
+CAD ONLY 被整組跳過**（`CALISTA TOO`／`GERMAIN TOO`／`GRANT TOO`，各自只有 1 個色號且該色號
+就是 CAD ONLY，跳過時有清楚警告列出頁籤名稱）。列數逐頁籤核對跟手動比對原始 Excel 的結果一致
+（例如 `GLENN 8.21.26.xlsx` 的 `GRANT` 頁籤 6 個色號排除 1 個 CAD ONLY 剩 5 列、`GERMAIN`
+5 個色號排除 1 個剩 4 列）。輸出的 xlsx 用 Excel COM 開啟核對：`UsedRange $A$1:$X$33`、
+Shapes 11 個、`总数量` 公式正確落在 `S33`（`=SUM(S5:S32)`）、`<mergeCells>` 逐格核對 A/B/C/D
+四欄跟色號列數精準對齊（例如 `GRANT` 那組 `$A$17:$A$21`／`$C$17:$C$21` 對到 5 列）、I 欄
+同材質相鄰列正確合併（例如 `PEMBROKE` 的 `TAN LIGHT`／`BLUE MIDNIGHT` 兩色用同一個替代料，
+`I` 合併成一格）、J 顏色逐列都不同、都沒合併。**開發過程中連續踩到兩個資料型態的坑**：
+(1) 一開始用 `COLORWAYS` 表頭列（`COLOR 1~7`）判斷有幾個色號，結果每個頁籤都判斷成 7 欄——
+後來發現這個表頭列是模板固定佔位標籤，不管有沒有真的開發那個色號都會印出來，改用
+`BRAND COLORWAY DESC:` 那一列（只有真的有色號才填值）才對；(2) `PEMBROKE` 的材料值換行帶
+`SUB WITH:` 替代料註記、每行各自黏著自己的 `_顏色` 尾巴，原本「只切字串最後一段」的去尾邏輯
+只切到最後一行、前面幾行的顏色沒被切掉混進材質裡，改成逐行分別去尾才修正。
 
 **跟參考表單對不上的地方，全部確認過原因，工具這邊都是對的**：
 1. **四組對照表衝突**（Beige Multi、Poppy Punch、Navy Knot、Alabaster Dove）——刻意的裁決，見規格書 8.2
@@ -404,7 +429,12 @@ Shapes 4 個、A1 標題正確顯示 `NORDSTROM FALL1 2027 開發销样樣品總
   之後會統一成一份格式再給。目前 `handleXlsxFiles()`／`ANNI` 模板都是照**目前唯一拿到的
   一份格式**（`HOLLEY`/`GAVIN`/`GLENN` 三份樣本）做的，格式統一後，label 名稱、欄位配置、
   甚至 `UPPER SECTION` 之外要不要抓其他部位，都可能要跟著改——**不要假設現在這套 label
-  比對規則是永久答案，改的時候先跟業務確認新格式範例**
+  比對規則是永久答案，改的時候先跟業務確認新格式範例**。**這個預言在 `1.3.0` 應驗了一半**：
+  `260826` 那批 Nordstrom Rack 顏色配色規格表確實是不同格式（色號是欄、材料是列，一個頁籤
+  可能有 2~7 個色號），但 label 名稱／`UPPER SECTION` 抓取規則本身沒變，只是多了「一個頁籤
+  多色號分列」跟「CAD ONLY 排除」兩個新維度——代表格式差異不一定是全面重寫，也可能是既有
+  假設（例如「一個頁籤只有一個色號」）被新樣本推翻，這種局部性的假設鬆動更難靠肉眼一眼看出，
+  拿到新樣本時要實際打開比對版面，不能只看 label 名稱有沒有變
 - **`ANCHOR_XLSX` 的圖片尺寸／欄位（`maxWpt:110,maxHpt:78,col:5`）是憑欄寬/列高估的起始值，
   沒有經過使用者目視確認**：跟 PDF 那邊 `ANCHOR`（`maxWpt:92,maxHpt:42`）是逐步調出來的
   不一樣，ANNI 這組數字只驗證過「不會超出儲存格範圍、Excel 開得起來」，沒有驗證過「業務
@@ -488,6 +518,26 @@ Excel 現拆 `BRAND:`/`SEASON:`（`NORDSTROM FALL1 2027`），兩邊都靠 `SEAS
 開啟輸出檔逐張核對嵌入圖片），純 bug 修正，依 semver 升 PATCH。
 **`1.2.2` 是 UI 微調**：`#runNote`（清空已選/開始處理按鈕列跟下方「處理結果」卡片之間的提示區塊）
 加 `margin-top:20px`，讓兩個區塊間距更明顯，不動任何業務邏輯，依 semver 升 PATCH。
+**`1.3.0` 讓 Excel 路線支援一個頁籤多個色號分列＋CAD ONLY 色號排除**：業務提供
+`匯入用BOM表資料/260826/cad_only_rule.md`＋4 份 Nordstrom Rack 顏色配色規格 Excel
+（CAMPBELL/GLENN/HOLLEY/PEMBROKE 8.21.26）測試檔，一開始以為只是「加一條排除規則」，
+實測後發現改動範圍更大：這批新樣本一個頁籤可能有 2~7 個色號並列（色號是欄、材料是列），
+但 `handleXlsxFiles()` 從 `1.1.0` 起就只讀 B 欄，等於很多款式（例如 `GLENN 8.21.26.xlsx`
+的 `GRANT` 頁籤有 6 個色號）只會抓到第一個色號、其餘全部漏掉——這在 ANNI 舊樣本沒被發現，
+因為舊樣本剛好都只有 1 個色號。要讓 CAD ONLY 排除有意義，必須先讓 Excel 路線支援多色號欄，
+於是這次一併做了：色號欄動態偵測＋CAD ONLY 排除（`detectColorwayCols()`，用
+`BRAND COLORWAY DESC:` 那一列判斷「有沒有真的開發」，不能用 `COLORWAYS` 表頭列——那一列
+`COLOR 1~7` 是固定佔位標籤、不管有沒有用到都會印出來，一開始用錯訊號來源導致每個頁籤都
+抓出 7 欄，多花一輪排查才改用 `BRAND COLORWAY DESC:`）；一個頁籤內多色號比照 PDF 分組
+呈現（AskUserQuestion 跟使用者確認過，選「比照 PDF 分組」而非「各自獨立一列」）：共用序號、
+A/B/C/D/F/G/H 合併儲存格、I 材料同色不同料才各自寫、J 顏色一律不合併；顏色欄改抓
+`COLORWAY SHORT NAME:`（可讀名稱）取代 `BRAND COLORWAY DESC:`（無空格代碼），對照表才查得到；
+材料尾端「_顏色」去尾邏輯改成逐行處理，修掉 `SUB WITH:` 替代料換行時只切到最後一行的 bug；
+`MERGE_GROUP_COLS` 加入 `C`（楦底型體名，PDF 永遠空白不受影響）；圖片／組的對應從 style
+名稱改成 `groupIdx`，因為同一份 Excel 裡 CONSTRUCTION NAME 可能重複（GERMAIN／GERMAIN TOO
+都是 GLENN），style 當 key 會撞名覆蓋。用 3 份舊 ANNI＋4 份新 Nordstrom Rack 樣本合併回歸，
+11 組／28 列／11 張鞋圖／3 個頁籤因色號全被排除而整組跳過（有清楚警告），Excel COM 開啟輸出檔
+逐格核對合併範圍、SUM 公式、Shapes 數量全部正確。是新功能，依 semver 升 MINOR。
 **`1.0.0`～`1.0.10` 的檔案都沒有保留**：那些修正是在驗收過程中就地改掉的，留著會是「標籤與內容不符」的陷阱檔。
 
 ---
