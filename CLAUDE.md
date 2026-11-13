@@ -1,5 +1,14 @@
 # CLAUDE.md — 季度開發樣品總表自動填表
 
+> **【必做】每次改完程式、跳完版號、commit＋push 之後，立刻把這一版寫進「專案詳細紀錄」，不用等使用者開口：**
+> `python D:\AI\shared_tools\add_tool_log.py --tool "每季開發銷樣樣品總表" --version X.Y.Z --type 新增功能|錯誤修改|其他 --item "第一條說明" --item "第二條說明"`
+> 一次 commit 一筆，不要累積到最後批次補。找不到工具名稱時先回報使用者，不要自己建立。細節見 `D:\AI\personal_engineering_standards.md` 的「每次改完的專案詳細紀錄寫入規則」。
+> **跨專案提醒**：如果使用者在這個專案裡提出的工作或修改其實屬於別的專案，開工前先停下來提醒（說明屬於哪個專案、目前在哪個專案，請使用者選在哪裡處理），並照那個專案記版本與紀錄；規則見 `D:\AI\personal_engineering_standards.md` 的「跨專案工作的提醒」。
+> **回答語言**：回答使用者的問題、說明與回報一律使用繁體中文（程式碼、指令、檔名可保留英文）；規則見 `D:\AI\personal_engineering_standards.md` 的「回答語言」。
+> **工具畫面規範**：畫面上不放說明文（標題副標、上傳區小字、選項解釋都不要）；最上面的 top 一律照 `D:\AI\參考素材\工具頂部列_圖1.webp`（只有右上角「線上版徽章＋下載離線版」，左邊空白）；規則見 `D:\AI\personal_engineering_standards.md` 的「工具畫面不放說明文」「工具頂部列（top）定案」。 圖示（icon）只能用線框式（SVG outline），不用 emoji；見「圖示（icon）只用線框式」。 整合／轉換按鈕按下後不自動下載，下載只由獨立下載鈕負責，且下載要讓使用者自選儲存位置；見「整合／轉換按鈕不自動下載」。 提醒：工具名稱下方的專案英文名稱（.title-en）不是說明文，移除說明文時不可刪掉它。 位置：英文名稱放在工具名稱與標題下方分隔線之間（線的上方），不是線的下方。
+> **工具名稱下方放專案英文名稱**：本專案的英文名稱是 `Quarterly_Sample_Development_Master_List`（專案總表 CT-26007）；在工具標題（`h1`）正下方用小字逐字顯示，既有畫面下次開啟本專案時加上；規格見 `D:\AI\personal_engineering_standards.md` 的「工具名稱下方放專案英文名稱」。
+
+
 > 版本號規則、命名規則、CSS Design Token、版本標籤格式、線上+離線雙軌部署等跨專案通用規範，
 > 見 `D:\AI\personal_engineering_standards.md`，本文件只寫這個專案特有的東西。
 
@@ -566,3 +575,6 @@ Vercel 部署尚未建立。GitHub 備份已完成：
 - **Vercel**：根目錄 `index.html` 直接放跟離線版逐位元組相同的完整內容，不需要 `vercel.json`
 - **入口頁**：上線拿到網址後，再回 `chanty-tools-portal` 加連結（國家/部門歸屬不確定就先問，
   不要自己猜）
+
+## 1.3.1（2026-11-13）
+工具名稱下方加上專案英文名稱 Quarterly_Sample_Development_Master_List（標題與分隔線之間；留白 4px、行高 1.5，依規範標準）；檔名改為 Quarterly_Sample_Master_List_ver_1_3_1.html。
