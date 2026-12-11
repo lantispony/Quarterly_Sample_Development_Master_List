@@ -206,7 +206,7 @@ table.prev img{width:96px;height:auto;display:block;background:#fff}
 
 <div class="topbar">
   <span class="badge"><span class="badge-dot" id="badgeDot"></span><span id="badgeText">離線版 · Offline</span></span>
-  <a class="btn-offline-dl" id="offlineDl" href="index.html" download="Quarterly_Sample_Master_List_ver_1_3_2.html"></a>
+  <a class="btn-offline-dl" id="offlineDl" href="index.html" download="Quarterly_Sample_Master_List_ver_1_3_3.html"></a>
 </div>
 
 <div class="wrap">
@@ -297,13 +297,13 @@ table.prev img{width:96px;height:auto;display:block;background:#fff}
 </div>
 
 <div class="version-badge">
-  <div class="version-badge-line">Version&nbsp; 1.3.2&nbsp;&nbsp; (2026.12.11)</div>
+  <div class="version-badge-line">Version&nbsp; 1.3.3&nbsp;&nbsp; (2026.12.11)</div>
   <div class="version-badge-company">CHANTY Industrial Co., Ltd.</div>
 </div>
 
 <script>
 /* =========================================================================
-   季度開發樣品總表自動填表  build 1.3.2 (2026.12.11)
+   季度開發樣品總表自動填表  build 1.3.3 (2026.12.11)
    規格：樣品總表自動填表_規格書.md／維護說明：CLAUDE.md
    ========================================================================= */
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -1325,7 +1325,9 @@ function findLabelValue(grid,re){
 // 黏著自己的「_顏色」尾巴，所以要逐行各自去尾、不能只對整格字串去一次尾（那樣只會切到
 // 最後一行，前面幾行的「_顏色」會被誤留在材質裡）。
 // `col` 指定要讀哪個色號欄（B/C/D...），因為一個頁籤可能有多個色號並列，不是只有 B 欄一個。
-function extractUpperFaces(grid,col){
+// ZANE 版面專用（`zaneColor`）：材料值是「材料 - 顏色」（例如 `LEOPARD JAQUARD SATIN - CAFÉ MULTI`），
+// 只有尾巴跟這個色號的顏色名稱（BRAND COLORWAY DESC）完全一樣時才切掉，材料名本身含「 - 」不會被誤切。
+function extractUpperFaces(grid,col,zaneColor){
   col=col||'B';
   const startRow=findLabelRow(grid,/^UPPER SECTION$/i);
   if(startRow<0)return [];
@@ -1336,7 +1338,14 @@ function extractUpperFaces(grid,col){
     const m=a.match(/^UPPER\s*(\d+)\s*:/i);
     if(m){
       const val=(grid[r][col]||'').trim().split('\n')
-        .map(line=>line.trim().replace(/\s*_[^_]*$/,'').trim()).filter(Boolean).join('\n');
+        .map(line=>{
+          let s=line.trim().replace(/\s*_[^_]*$/,'').trim();
+          if(zaneColor){
+            const i=s.lastIndexOf(' - ');
+            if(i>0&&s.slice(i+3).trim().toUpperCase()===zaneColor.toUpperCase())s=s.slice(0,i).trim();
+          }
+          return s;
+        }).filter(Boolean).join('\n');
       if(val)faces.push({face:parseInt(m[1],10),material:val});
     }
   }
@@ -1368,23 +1377,38 @@ function detectColorwayCols(grid){
 // 顏色欄改抓 `COLORWAY SHORT NAME:`（可讀名稱，例如 `BROWN CAFFE`），不是 `BRAND COLORWAY DESC:`
 // （無空格代碼，例如 `BRNCAFFE`）——ANNI 舊樣本兩欄剛好長得一樣所以沒發現這個落差，Nordstrom Rack
 // 這批新樣本代碼是無空格黏在一起的縮寫，對照表查不到，COLORWAY SHORT NAME 才是查表用的格式。
+// ZANE 版面（SE SIGNATURE，2026-12-11 第一次出現，只有這一份樣本）：頂部的 `PROTO/PATTERN REF:`／
+// `CONSTRUCTION NAME/REF:` 標籤放在 C 欄、值在 D 欄（其他樣本都是 A 欄標籤、B 欄值），
+// 沒有 `COLORWAY SHORT NAME:` 那一列，材料值是「材料 - 顏色」。偵測到 C 欄有這兩個標籤才套用
+// 下面針對 ZANE 的處理，其他版面（ANNI／Nordstrom Rack）完全不受影響。
+function isZaneLayout(grid){
+  return xlsxGridRows(grid).some(r=>/^(PROTO\/PATTERN REF|CONSTRUCTION NAME\/REF):/i.test((grid[r].C||'').trim()));
+}
+function findLabelValueC(grid,re){
+  for(const r of xlsxGridRows(grid)){
+    if(re.test((grid[r].C||'').trim()))return (grid[r].D||'').trim();
+  }
+  return '';
+}
 function parseXlsxSheetData(grid){
   const brand=findLabelValue(grid,/^BRAND:/i);
   const seasonRaw=findLabelValue(grid,/^SEASON:/i);
   const seasonParen=(seasonRaw.match(/\(([^)]+)\)/)||[])[1]||'';
   const shortNameRow=findLabelRow(grid,/^COLORWAY SHORT NAME:/i);
+  const zane=isZaneLayout(grid);
+  const descRow=findLabelRow(grid,/^BRAND COLORWAY DESC:/i);
   const cols=detectColorwayCols(grid);
-  const colorways=cols.map(c=>({
-    col:c,
-    colorDesc:shortNameRow>=0?(grid[shortNameRow][c]||'').trim():'',
-    faces:extractUpperFaces(grid,c)
-  }));
+  const colorways=cols.map(c=>{
+    let colorDesc=shortNameRow>=0?(grid[shortNameRow][c]||'').trim():'';
+    if(zane&&!colorDesc&&descRow>=0)colorDesc=(grid[descRow][c]||'').trim();
+    return {col:c,colorDesc:colorDesc,faces:extractUpperFaces(grid,c,zane?colorDesc:'')};
+  });
   return {
     brand:brand,
     seasonRaw:seasonRaw,
     seasonParen:seasonParen,
-    construction:findLabelValue(grid,/^CONSTRUCTION NAME:/i),
-    protoRef:findLabelValue(grid,/^PROTO\/PATTERN REF:/i),
+    construction:zane?findLabelValueC(grid,/^CONSTRUCTION NAME\/REF:/i):findLabelValue(grid,/^CONSTRUCTION NAME:/i),
+    protoRef:zane?findLabelValueC(grid,/^PROTO\/PATTERN REF:/i):findLabelValue(grid,/^PROTO\/PATTERN REF:/i),
     colorways:colorways
   };
 }
