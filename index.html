@@ -206,7 +206,7 @@ table.prev img{width:96px;height:auto;display:block;background:#fff}
 
 <div class="topbar">
   <span class="badge"><span class="badge-dot" id="badgeDot"></span><span id="badgeText">離線版 · Offline</span></span>
-  <a class="btn-offline-dl" id="offlineDl" href="index.html" download="Quarterly_Sample_Master_List_ver_1_3_1.html"></a>
+  <a class="btn-offline-dl" id="offlineDl" href="index.html" download="Quarterly_Sample_Master_List_ver_1_3_2.html"></a>
 </div>
 
 <div class="wrap">
@@ -297,13 +297,13 @@ table.prev img{width:96px;height:auto;display:block;background:#fff}
 </div>
 
 <div class="version-badge">
-  <div class="version-badge-line">Version&nbsp; 1.3.1&nbsp;&nbsp; (2026.11.13)</div>
+  <div class="version-badge-line">Version&nbsp; 1.3.2&nbsp;&nbsp; (2026.12.11)</div>
   <div class="version-badge-company">CHANTY Industrial Co., Ltd.</div>
 </div>
 
 <script>
 /* =========================================================================
-   季度開發樣品總表自動填表  build 1.3.1 (2026.11.13)
+   季度開發樣品總表自動填表  build 1.3.2 (2026.12.11)
    規格：樣品總表自動填表_規格書.md／維護說明：CLAUDE.md
    ========================================================================= */
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -1463,19 +1463,30 @@ async function extractXlsxSketchForSheet(zip,sheetPath){
   const drawFile=zip.file(drawingPath);
   if(!drawFile)return null;
   const drawDoc=new DOMParser().parseFromString(await drawFile.async('string'),'application/xml');
-  const blip=drawDoc.getElementsByTagName('a:blip')[0];
-  if(!blip)return null;
-  const embedId=blip.getAttribute('r:embed');
+  const blips=Array.from(drawDoc.getElementsByTagName('a:blip'));
+  if(!blips.length)return null;
   const drawingFile=drawingPath.replace(/^xl\/drawings\//,'');
   const drawRelsFile=zip.file('xl/drawings/_rels/'+drawingFile+'.rels');
   if(!drawRelsFile)return null;
   const drawRelsDoc=new DOMParser().parseFromString(await drawRelsFile.async('string'),'application/xml');
-  const imgRel=Array.from(drawRelsDoc.getElementsByTagName('Relationship')).find(r=>r.getAttribute('Id')===embedId);
-  if(!imgRel)return null;
-  const mediaPath=imgRel.getAttribute('Target').replace(/^\.\.\//,'xl/');
-  const mediaFile=zip.file(mediaPath);
-  if(!mediaFile)return null;
-  return new Blob([await mediaFile.async('arraybuffer')]);
+  const relList=Array.from(drawRelsDoc.getElementsByTagName('Relationship'));
+  // 一個頁籤可能有多張圖（鞋圖之外還有簽名檔／logo 之類的小圖），不能直接拿第一張。
+  // 挑「頁面上顯示面積最大」的那張當鞋圖；抓不到顯示尺寸就退而用圖檔位元組數比大小。
+  let best=null;
+  for(const blip of blips){
+    const imgRel=relList.find(r=>r.getAttribute('Id')===blip.getAttribute('r:embed'));
+    if(!imgRel)continue;
+    const mediaFile=zip.file(imgRel.getAttribute('Target').replace(/^\.\.\//,'xl/'));
+    if(!mediaFile)continue;
+    const buf=await mediaFile.async('arraybuffer');
+    let pic=blip.parentNode;
+    while(pic&&pic.nodeName!=='xdr:pic')pic=pic.parentNode;
+    const ext=pic?pic.getElementsByTagName('a:ext')[0]:null;
+    const area=ext?(+ext.getAttribute('cx')||0)*(+ext.getAttribute('cy')||0):0;
+    const score=area||buf.byteLength;
+    if(!best||score>best.score)best={score,buf};
+  }
+  return best?new Blob([best.buf]):null;
 }
 // 對應 handlePdfFiles()：輸入一批 Excel 檔案，輸出同樣形狀的 {rows,images,unknown,warns,fileCount}，
 // 讓 renderAll()／buildXlsxBlob() 可以共用同一套後續流程，只差 kind 欄位跟輸出用的模板/欄位設定。
