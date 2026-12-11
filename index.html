@@ -206,7 +206,7 @@ table.prev img{width:96px;height:auto;display:block;background:#fff}
 
 <div class="topbar">
   <span class="badge"><span class="badge-dot" id="badgeDot"></span><span id="badgeText">離線版 · Offline</span></span>
-  <a class="btn-offline-dl" id="offlineDl" href="index.html" download="Quarterly_Sample_Master_List_ver_1_3_3.html"></a>
+  <a class="btn-offline-dl" id="offlineDl" href="index.html" download="Quarterly_Sample_Master_List_ver_1_3_4.html"></a>
 </div>
 
 <div class="wrap">
@@ -297,13 +297,13 @@ table.prev img{width:96px;height:auto;display:block;background:#fff}
 </div>
 
 <div class="version-badge">
-  <div class="version-badge-line">Version&nbsp; 1.3.3&nbsp;&nbsp; (2026.12.11)</div>
+  <div class="version-badge-line">Version&nbsp; 1.3.4&nbsp;&nbsp; (2026.12.11)</div>
   <div class="version-badge-company">CHANTY Industrial Co., Ltd.</div>
 </div>
 
 <script>
 /* =========================================================================
-   季度開發樣品總表自動填表  build 1.3.3 (2026.12.11)
+   季度開發樣品總表自動填表  build 1.3.4 (2026.12.11)
    規格：樣品總表自動填表_規格書.md／維護說明：CLAUDE.md
    ========================================================================= */
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -335,19 +335,21 @@ const DICT_DEFAULT={
     "EelSlickLea":"牛皮","MiniSerpentineLea":"牛皮","SftMlldShineLea":"牛皮","TwoToneSnkGlazeLea":"牛皮",
     "CitySportSuedeLea":"牛反毛","DaVinciLLea":"羊皮","GlossyLeather":"羊皮","MtllcCrinklNadnaLE":"羊皮",
     "NappaFinoLea":"羊皮","SheepMetalLeather":"羊皮","MicroCheetahSuede":"羊反毛","SSTLuxeSatinFab":"沙丁布",
-    "Cheetah Jacquard Fab":"豹紋布","SSTMicrofiYRMF2026":"仿皮絨","SheepSmthUL-27034":"","JadeMetalPu14002":"",
+    "Cheetah Jacquard Fab":"豹紋布","LEOPARD JAQUARD SATIN":"豹紋沙丁布","SSTMicrofiYRMF2026":"仿皮絨","SheepSmthUL-27034":"","JadeMetalPu14002":"",
     "SSTGlzShpPu QF7818":"","SST2WStrGlossyPu":"","NewTortoisePu":"","Moulded TPU":"","MaevaPUHJ14131945":""
   },
   colors:{
     "Alabaster Dove":"雪白色","Silk White":"白色","Warm White":"暖白色","Autumn Beige":"米色","Beige Multi":"米色",
     "Black":"黑色","Brown":"棕色","Dune Dust":"棕色","Warm Sepia":"棕色","Walnut Wake":"淺棕色",
-    "Coffee Bean":"咖啡色","Cafe":"咖啡色","Chocolate Bar":"巧克力色","Dk Chestnut":"深栗色",
+    "Coffee Bean":"咖啡色","Cafe":"咖啡色","CAFÉ MULTI":"咖啡色","Chocolate Bar":"巧克力色","Dk Chestnut":"深栗色",
     "Caramel Nat":"駝色","Camel":"駝色","Hearts Flame":"紅色","Poppy Punch":"桃紅色","Mauve Mood":"粉色",
     "Navy Knot":"藍色","Cerulean Sky":"藍色","Lime Spritz":"綠色","Ochre Yellow":"黃色","Gold Coin":"金色",
     "LT Champagne":"香檳色","Toasted Umber":"杏色","Amethyst":"紫色","Clear":"透明色","Cappuccino":"","Caramel":""
   }
 };
 const DICT_KEY='qsml_dict_v1';
+const DICT_ADDED_FLAG='qsml_dict_added_134';
+const DICT_ADDED_134=[['materials','LEOPARD JAQUARD SATIN'],['colors','CAFÉ MULTI']];
 let DICT=loadDict();
 // 對照表預設鎖定，避免手滑改到既有詞條；按「材質修改」／「顏色修改」才解鎖看得到刪除鈕
 let dictUnlocked={materials:false,colors:false};
@@ -1811,7 +1813,21 @@ async function doDownload(){
 function loadDict(){
   try{
     const s=localStorage.getItem(DICT_KEY);
-    if(s){const d=JSON.parse(s);if(d&&d.materials&&d.colors)return d;}
+    if(s){
+      const d=JSON.parse(s);
+      if(d&&d.materials&&d.colors){
+        // 新版預設值才有的詞條（ZANE，1.3.4）一次性補進使用者已存的對照表：只補沒有的、不覆蓋使用者改過的，
+        // 補過就記旗標，之後使用者自己刪掉也不會被硬加回來。
+        if(localStorage.getItem(DICT_ADDED_FLAG)!=='1'){
+          DICT_ADDED_134.forEach(([kind,key])=>{
+            if(!Object.keys(d[kind]).some(k=>k.toLowerCase()===key.toLowerCase()))d[kind][key]=DICT_DEFAULT[kind][key];
+          });
+          localStorage.setItem(DICT_ADDED_FLAG,'1');
+          localStorage.setItem(DICT_KEY,JSON.stringify(d));
+        }
+        return d;
+      }
+    }
   }catch(e){}
   return JSON.parse(JSON.stringify(DICT_DEFAULT));
 }

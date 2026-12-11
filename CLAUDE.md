@@ -179,7 +179,7 @@ PDF 座標文字擷取（`extractPdfItems()`/`groupRows()`）、換行判斷（`
 ```
 CLAUDE.md                        本文件
 樣品總表自動填表_規格書.md         規格書（已定案，實作的唯一依據）
-對照表_v1_預設值.json             中英對照表預設值（25 材質 / 30 顏色），也是匯出匯入格式
+對照表_v1_預設值.json             中英對照表預設值（26 材質 / 31 顏色），也是匯出匯入格式
 匯入用BOM表資料/NAT BOM表資料/     34 份客人 Tech Pack PDF（回歸驗證樣本，Naturalizer）
 匯入用BOM表資料/ANNI/              3 份客人 Tech Pack Excel（回歸驗證樣本，Nordstrom ANNI，
                                   `GLENN 6.6.26.xlsx` 一個檔案含 2 個可見頁籤）
@@ -583,3 +583,6 @@ Vercel 部署尚未建立。GitHub 備份已完成：
 
 ## 1.3.3（2026-12-11）
 Excel 路線新增 **ZANE 版面專用**處理（SE SIGNATURE，只有一份樣本，isZaneLayout() 偵測 C 欄有 PROTO/PATTERN REF:／CONSTRUCTION NAME/REF: 標籤才套用，其他版面不受影響）：標籤在 C 欄值在 D 欄（indLabelValueC()）、顏色沒有 COLORWAY SHORT NAME: 時退回 BRAND COLORWAY DESC:、材料尾巴「 - 顏色」只在跟該色號顏色名稱完全相同時才切掉。另 1.3.2：extractXlsxSketchForSheet() 一個頁籤多張圖時挑顯示面積最大的（避免抓到簽名檔）。ZANE 的 SEASON: 沒有括號補述，B 欄只有品牌（待業務確認要不要補）。檔名改為 Quarterly_Sample_Master_List_ver_1_3_3.html。
+
+## 1.3.4（2026-12-11）
+對照表預設值新增 ZANE 用詞條：材質 LEOPARD JAQUARD SATIN＝豹紋沙丁布、顏色 CAFÉ MULTI＝咖啡色（DICT、對照表_v1_預設值.json 兩處同步）。使用者瀏覽器已存過對照表（localStorage）時，loadDict() 靠 DICT_ADDED_134／DICT_ADDED_FLAG 一次性補入這兩筆（只補沒有的、不覆蓋使用者改過的值，補過不再補）；之後新增預設詞條要讓舊使用者也拿到，照這個模式加。檔名改為 Quarterly_Sample_Master_List_ver_1_3_4.html。
